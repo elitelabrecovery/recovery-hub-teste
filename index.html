@@ -6635,6 +6635,245 @@ function bootApp(){
   setInterval(()=>{ if(GCal.isConnected() && GCal.hasValidToken()) GCal.pullSync(); }, GCAL_PULL_INTERVAL_MS);
 }
 
+/* ====================== PILATES (fase 1) ======================
+   Módulo aditivo: coleções próprias (pilatesStudents/Plans/Classes/Payments), carregadas só ao abrir o Pilates.
+   Não altera nenhum dado nem tela do Recovery. */
+const PIL_COLLS = ['pilatesStudents','pilatesPlans','pilatesClasses','pilatesPayments'];
+const PIL_DAYS = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+PIL_COLLS.forEach(c=>{ if(!Store.data[c]) Store.data[c]=[]; });
+const Pilates = {
+  on:false,
+  ensure(){
+    if(this.on || Store.mode!=='firebase' || !Store.db) return;
+    this.on=true;
+    PIL_COLLS.forEach(coll=>{
+      Store._unsubs.push(Store.db.collection(coll).onSnapshot(snap=>{
+        try{ if(!snap.metadata.fromCache) ReadStats.add(snap.docChanges().length); }catch(e){}
+        Store.data[coll]=snap.docs.map(d=>({id:d.id,...d.data()}));
+        Store.emit();
+      }, err=>{ console.warn('pilates',coll,err); showToast('Sem permissão para ler dados do Pilates.'); }));
+    });
+  }
+};
+(function(){ const _stop=Store.stop; Store.stop=function(){ Pilates.on=false; return _stop.apply(this,arguments); }; })();
+
+VIEWS.push(
+  {id:'pil_dashboard', label:'Painel', icon:'dashboard', group:'Pilates'},
+  {id:'pil_students', label:'Alunos', icon:'clients', group:'Pilates'},
+  {id:'pil_plans', label:'Planos', icon:'services', group:'Pilates'},
+  {id:'pil_classes', label:'Turmas', icon:'users', group:'Pilates'},
+  {id:'pil_grid', label:'Grade semanal', icon:'agenda', group:'Pilates'},
+  {id:'pil_payments', label:'Mensalidades', icon:'finance', group:'Pilates'}
+);
+Object.assign(VIEW_META,{
+  pil_dashboard:{title:'Pilates · Painel', sub:'Alunos, mensalidades e tendência do mês'},
+  pil_students:{title:'Pilates · Alunos', sub:'Cadastro separado do Recovery, com vínculo opcional'},
+  pil_plans:{title:'Pilates · Planos', sub:'1, 2 ou 3 aulas por semana, cobrança mensal'},
+  pil_classes:{title:'Pilates · Turmas', sub:'Dia, horário, vagas e alunos'},
+  pil_grid:{title:'Pilates · Grade semanal', sub:'Frequência programada por dia e horário'},
+  pil_payments:{title:'Pilates · Mensalidades', sub:'Cobrança e previsão de faturamento'}
+});
+const PIL_RENDER = {
+  pil_dashboard:pilDashboard, pil_students:pilStudents, pil_plans:pilPlans,
+  pil_classes:pilClasses, pil_grid:pilGrid, pil_payments:pilPayments
+};
+/* Navegação: rótulo de seção "Pilates" antes do primeiro item do grupo */
+(function(){
+  const _nav=renderNav;
+  renderNav=function(){
+    _nav();
+    const nav=document.getElementById('nav');
+    const first=nav.querySelector('[data-view="pil_dashboard"]');
+    if(first && !nav.querySelector('.nav-section')){
+      const h=document.createElement('div'); h.className='nav-section'; h.textContent='Pilates';
+      h.style.cssText='font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:14px 12px 4px;';
+      nav.insertBefore(h, first);
+    }
+  };
+  const _rv=renderView;
+  renderView=function(){
+    if(PIL_RENDER[currentView]){
+      Pilates.ensure();
+      const meta=VIEW_META[currentView];
+      document.getElementById('view-title').textContent=meta.title;
+      document.getElementById('view-sub').textContent=meta.sub;
+      const root=document.getElementById('view-root'), actions=document.getElementById('topbar-actions');
+      actions.innerHTML='';
+      PIL_RENDER[currentView](root,actions);
+    } else _rv();
+  };
+})();
+
+const pilD = ()=>Store.data;
+const pilNum = v=>Number(String(v==null?'':v).replace(',','.'))||0;
+function pilActiveStudents(){ return pilD().pilatesStudents.filter(s=>s.status!=='inativo'); }
+function pilPlan(id){ return pilD().pilatesPlans.find(p=>p.id===id); }
+function pilStudentPrice(s){ if(s.customPrice) return pilNum(s.customPrice); const p=pilPlan(s.planId); return p?pilNum(p.price):0; }
+function pilStudent(id){ return pilD().pilatesStudents.find(s=>s.id===id); }
+function pilKpi(label,value,sub){ return '<div class="kpi"><div class="kpi-label">'+label+'</div><div class="kpi-value tnum">'+value+'</div><div class="kpi-delta flat">'+sub+'</div></div>'; }
+function pilEmpty(msg){ return '<div class="card-body muted" style="text-align:center;padding:36px 16px;">'+msg+'</div>'; }
+
+function pilDashboard(root){
+  const d=pilD(), today=todayISO(), mk=monthKey(today);
+  const act=pilActiveStudents();
+  const forecast=act.reduce((s,x)=>s+pilStudentPrice(x),0);
+  const pays=d.pilatesPayments.filter(p=>p.month===mk);
+  const paid=pays.filter(p=>p.status==='pago').reduce((s,p)=>s+pilNum(p.amount),0);
+  const pending=pays.filter(p=>p.status!=='pago').reduce((s,p)=>s+pilNum(p.amount),0);
+  const notGen=act.filter(s=>!pays.some(p=>p.studentId===s.id)).reduce((s,x)=>s+pilStudentPrice(x),0);
+  const pct=forecast>0?Math.min(100,Math.round(paid/forecast*100)):0;
+  const cap=d.pilatesClasses.filter(c=>c.active!==false).reduce((s,c)=>s+pilNum(c.capacity),0);
+  const occ=d.pilatesClasses.filter(c=>c.active!==false).reduce((s,c)=>s+act.filter(a=>(a.classIds||[]).includes(c.id)).length,0);
+  const dow=new Date().getDay();
+  const todays=d.pilatesClasses.filter(c=>c.active!==false && pilNum(c.weekday)===dow).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+  const monthName=new Date().toLocaleDateString('pt-BR',{month:'long'});
+  root.innerHTML=
+    '<div class="kpi-grid">'
+    + pilKpi('Alunos ativos',act.length,d.pilatesStudents.length+' no total')
+    + pilKpi('Recebido no mês',fmtMoney(paid),pays.filter(p=>p.status==='pago').length+' mensalidade(s) paga(s)')
+    + pilKpi('A receber',fmtMoney(pending),pays.filter(p=>p.status!=='pago').length+' pendente(s)')
+    + pilKpi('Previsão do mês',fmtMoney(forecast),'soma dos planos dos alunos ativos')
+    + pilKpi('Ocupação das turmas',cap?Math.round(occ/cap*100)+'%':'—',occ+' de '+cap+' vagas')
+    + '</div>'
+    + '<div class="card" style="margin-bottom:16px"><div class="card-head"><h3>Aulas de hoje</h3><span class="muted" style="font-size:12px">'+PIL_DAYS[dow]+'</span></div>'
+    + (todays.length? '<div class="card-body tight"><div class="table-wrap"><table><tbody>'+todays.map(c=>'<tr><td class="cell-strong" style="width:80px">'+escapeHtml(c.time||'')+'</td><td>'+escapeHtml(c.name||'')+'</td><td>'+escapeHtml(c.instructor||'')+'</td><td class="muted">'+act.filter(a=>(a.classIds||[]).includes(c.id)).map(a=>escapeHtml(a.name)).join(', ')+'</td></tr>').join('')+'</tbody></table></div></div>' : pilEmpty('Sem aulas cadastradas para hoje.'))
+    + '</div>'
+    + '<div class="card"><div class="card-head"><h3>Tendência do mês · Pilates</h3><span class="muted" style="font-size:12px;text-transform:capitalize">'+monthName+'</span></div><div class="card-body">'
+    + '<div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px"><span>Recebido <strong>'+fmtMoney(paid)+'</strong></span><span class="muted">previsto '+fmtMoney(forecast)+'</span></div>'
+    + '<div style="height:10px;background:var(--surface-2);border-radius:99px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:var(--accent)"></div></div>'
+    + '<div class="muted" style="font-size:12px;margin-top:10px">'+pct+'% da previsão recebido · '+fmtMoney(pending)+' cobrado e não pago'+(notGen>0?' · '+fmtMoney(notGen)+' ainda sem mensalidade gerada':'')+'</div>'
+    + '</div></div>';
+}
+
+function pilStudents(root,actions){
+  actions.innerHTML='<button class="btn btn-primary" id="pil-new-student">'+icon('plus')+'<span>Novo aluno</span></button>';
+  actions.querySelector('#pil-new-student').addEventListener('click',()=>pilStudentForm());
+  const list=pilD().pilatesStudents.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','pt-BR'));
+  root.innerHTML='<div class="card"><div class="card-body tight">'+(list.length?'<div class="table-wrap"><table><thead><tr><th>Aluno</th><th>Plano</th><th>Turmas</th><th>Valor</th><th>Vínculo</th><th>Status</th><th></th></tr></thead><tbody>'
+    + list.map(s=>{ const p=pilPlan(s.planId); const cls=(s.classIds||[]).map(id=>pilD().pilatesClasses.find(c=>c.id===id)).filter(Boolean).map(c=>PIL_DAYS[pilNum(c.weekday)].slice(0,3)+' '+(c.time||'')).join(', ');
+      return '<tr><td class="cell-strong">'+escapeHtml(s.name)+'<div class="muted" style="font-size:11.5px;font-weight:400">'+escapeHtml(s.phone||'')+'</div></td><td>'+escapeHtml(p?p.name:'—')+'</td><td>'+escapeHtml(cls||'—')+'</td><td class="tnum">'+fmtMoney(pilStudentPrice(s))+'</td><td>'+(s.clientId?'<span class="badge good">Também Recovery</span>':'<span class="badge muted">Só Pilates</span>')+'</td><td><span class="badge '+(s.status==='inativo'?'muted':'good')+'">'+(s.status==='inativo'?'Inativo':'Ativo')+'</span></td><td><div class="row-actions"><button class="btn btn-ghost icon-btn" data-edit="'+s.id+'" title="Editar">'+icon('edit')+'</button></div></td></tr>'; }).join('')
+    + '</tbody></table></div>' : pilEmpty('Nenhum aluno ainda. Use "Novo aluno" — dá para importar de um cliente do Recovery.'))+'</div></div>';
+  root.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>pilStudentForm(pilStudent(b.dataset.edit))));
+}
+function pilStudentForm(st){
+  st=st||{};
+  const d=pilD();
+  const plans=d.pilatesPlans.filter(p=>p.active!==false||p.id===st.planId);
+  const clients=d.clients.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','pt-BR'));
+  const classes=d.pilatesClasses.filter(c=>c.active!==false||(st.classIds||[]).includes(c.id)).sort((a,b)=>pilNum(a.weekday)-pilNum(b.weekday)||(a.time||'').localeCompare(b.time||''));
+  openModal(
+    '<div class="modal-head"><h3>'+(st.id?'Editar aluno':'Novo aluno')+'</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body">'
+    + (st.id?'':'<div class="field"><label>Importar de cliente do Recovery <span class="hint">(opcional, é a mesma pessoa)</span></label><select id="ps-client"><option value="">— Aluno novo —</option>'+clients.map(c=>'<option value="'+c.id+'">'+escapeHtml(c.name)+'</option>').join('')+'</select></div>')
+    + '<div class="field"><label>Nome</label><input id="ps-name" value="'+escapeHtml(st.name||'')+'"/></div>'
+    + '<div class="field-row"><div class="field"><label>Telefone</label><input id="ps-phone" value="'+escapeHtml(st.phone||'')+'"/></div><div class="field"><label>Nascimento</label><input id="ps-birth" type="date" value="'+escapeHtml(st.birth||'')+'"/></div></div>'
+    + '<div class="field-row"><div class="field"><label>Plano</label><select id="ps-plan"><option value="">—</option>'+plans.map(p=>'<option value="'+p.id+'" '+(p.id===st.planId?'selected':'')+'>'+escapeHtml(p.name)+' · '+fmtMoney(p.price)+'</option>').join('')+'</select></div><div class="field"><label>Valor combinado <span class="hint">(vazio = valor do plano)</span></label><input id="ps-price" inputmode="decimal" value="'+escapeHtml(st.customPrice||'')+'"/></div></div>'
+    + '<div class="field-row"><div class="field"><label>Dia de vencimento</label><input id="ps-due" type="number" min="1" max="28" value="'+escapeHtml(st.dueDay||'10')+'"/></div><div class="field"><label>Status</label><select id="ps-status"><option value="ativo" '+(st.status!=='inativo'?'selected':'')+'>Ativo</option><option value="inativo" '+(st.status==='inativo'?'selected':'')+'>Inativo</option></select></div></div>'
+    + '<div class="field"><label>Turmas</label>'+(classes.length?classes.map(c=>'<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" style="width:auto" class="ps-cls" value="'+c.id+'" '+((st.classIds||[]).includes(c.id)?'checked':'')+'/> '+PIL_DAYS[pilNum(c.weekday)]+' '+escapeHtml(c.time||'')+' · '+escapeHtml(c.name||'')+'</label>').join(''):'<span class="muted" style="font-size:12px">Crie turmas primeiro na aba Turmas.</span>')+'</div>'
+    + '<p class="err" id="ps-err"></p></div><div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="ps-save">Salvar</button></div>',
+    function(m){
+      const sel=m.querySelector('#ps-client');
+      if(sel) sel.addEventListener('change',()=>{ const c=d.clients.find(x=>x.id===sel.value); if(c){ m.querySelector('#ps-name').value=c.name||''; m.querySelector('#ps-phone').value=c.phone||''; m.querySelector('#ps-birth').value=c.birthDate||c.birth||''; } });
+      m.querySelector('#ps-save').addEventListener('click', async ()=>{
+        const name=m.querySelector('#ps-name').value.trim();
+        if(!name){ m.querySelector('#ps-err').textContent='Informe o nome.'; return; }
+        const obj={ name, phone:m.querySelector('#ps-phone').value.trim(), birth:m.querySelector('#ps-birth').value, planId:m.querySelector('#ps-plan').value, customPrice:m.querySelector('#ps-price').value.trim(), dueDay:m.querySelector('#ps-due').value, status:m.querySelector('#ps-status').value, classIds:[...m.querySelectorAll('.ps-cls:checked')].map(x=>x.value) };
+        if(sel && sel.value) obj.clientId=sel.value;
+        try{ if(st.id) await Store.update('pilatesStudents',st.id,obj); else await Store.add('pilatesStudents',obj); closeModal(); showToast('Aluno salvo.'); }
+        catch(e){ m.querySelector('#ps-err').textContent='Não foi possível salvar: '+(e.code||e.message); }
+      });
+    });
+}
+
+function pilPlans(root,actions){
+  actions.innerHTML='<button class="btn btn-primary" id="pil-new-plan">'+icon('plus')+'<span>Novo plano</span></button>';
+  actions.querySelector('#pil-new-plan').addEventListener('click',()=>pilPlanForm());
+  const list=pilD().pilatesPlans.slice().sort((a,b)=>pilNum(a.perWeek)-pilNum(b.perWeek));
+  root.innerHTML='<div class="card"><div class="card-body tight">'+(list.length?'<div class="table-wrap"><table><thead><tr><th>Plano</th><th>Aulas/semana</th><th>Mensalidade</th><th>Alunos</th><th>Status</th><th></th></tr></thead><tbody>'
+    + list.map(p=>'<tr><td class="cell-strong">'+escapeHtml(p.name)+'</td><td>'+escapeHtml(p.perWeek)+'x</td><td class="tnum">'+fmtMoney(p.price)+'</td><td>'+pilActiveStudents().filter(s=>s.planId===p.id).length+'</td><td><span class="badge '+(p.active===false?'muted':'good')+'">'+(p.active===false?'Inativo':'Ativo')+'</span></td><td><div class="row-actions"><button class="btn btn-ghost icon-btn" data-edit="'+p.id+'" title="Editar">'+icon('edit')+'</button></div></td></tr>').join('')
+    + '</tbody></table></div>':pilEmpty('Nenhum plano. Ex.: "Pilates 2x por semana".'))+'</div></div>';
+  root.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>pilPlanForm(pilPlan(b.dataset.edit))));
+}
+function pilPlanForm(p){
+  p=p||{};
+  openModal('<div class="modal-head"><h3>'+(p.id?'Editar plano':'Novo plano')+'</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body">'
+    + '<div class="field"><label>Nome</label><input id="pp-name" value="'+escapeHtml(p.name||'')+'" placeholder="Pilates 2x por semana"/></div>'
+    + '<div class="field-row"><div class="field"><label>Aulas por semana</label><select id="pp-week">'+[1,2,3].map(n=>'<option value="'+n+'" '+(pilNum(p.perWeek)===n?'selected':'')+'>'+n+'x</option>').join('')+'</select></div><div class="field"><label>Mensalidade (R$)</label><input id="pp-price" inputmode="decimal" value="'+escapeHtml(p.price||'')+'"/></div></div>'
+    + '<div class="field"><label>Status</label><select id="pp-active"><option value="1" '+(p.active!==false?'selected':'')+'>Ativo</option><option value="0" '+(p.active===false?'selected':'')+'>Inativo</option></select></div>'
+    + '<p class="err" id="pp-err"></p></div><div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="pp-save">Salvar</button></div>',
+    function(m){ m.querySelector('#pp-save').addEventListener('click', async ()=>{
+      const name=m.querySelector('#pp-name').value.trim(), price=pilNum(m.querySelector('#pp-price').value);
+      if(!name||price<=0){ m.querySelector('#pp-err').textContent='Informe nome e valor.'; return; }
+      const obj={name, perWeek:pilNum(m.querySelector('#pp-week').value), price, active:m.querySelector('#pp-active').value==='1'};
+      try{ if(p.id) await Store.update('pilatesPlans',p.id,obj); else await Store.add('pilatesPlans',obj); closeModal(); showToast('Plano salvo.'); }
+      catch(e){ m.querySelector('#pp-err').textContent='Não foi possível salvar: '+(e.code||e.message); }
+    }); });
+}
+
+function pilClasses(root,actions){
+  actions.innerHTML='<button class="btn btn-primary" id="pil-new-class">'+icon('plus')+'<span>Nova turma</span></button>';
+  actions.querySelector('#pil-new-class').addEventListener('click',()=>pilClassForm());
+  const list=pilD().pilatesClasses.slice().sort((a,b)=>pilNum(a.weekday)-pilNum(b.weekday)||(a.time||'').localeCompare(b.time||''));
+  root.innerHTML='<div class="card"><div class="card-body tight">'+(list.length?'<div class="table-wrap"><table><thead><tr><th>Dia</th><th>Horário</th><th>Turma</th><th>Instrutor</th><th>Vagas</th><th>Status</th><th></th></tr></thead><tbody>'
+    + list.map(c=>{ const n=pilActiveStudents().filter(s=>(s.classIds||[]).includes(c.id)).length; const full=n>=pilNum(c.capacity);
+      return '<tr><td>'+PIL_DAYS[pilNum(c.weekday)]+'</td><td class="cell-strong">'+escapeHtml(c.time||'')+'</td><td>'+escapeHtml(c.name||'')+'</td><td>'+escapeHtml(c.instructor||'—')+'</td><td><span class="badge '+(full?'warn':'good')+'">'+n+'/'+escapeHtml(c.capacity)+'</span></td><td><span class="badge '+(c.active===false?'muted':'good')+'">'+(c.active===false?'Inativa':'Ativa')+'</span></td><td><div class="row-actions"><button class="btn btn-ghost icon-btn" data-edit="'+c.id+'" title="Editar">'+icon('edit')+'</button></div></td></tr>'; }).join('')
+    + '</tbody></table></div>':pilEmpty('Nenhuma turma. Crie turmas com dia da semana, horário e número de vagas.'))+'</div></div>';
+  root.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>pilClassForm(pilD().pilatesClasses.find(c=>c.id===b.dataset.edit))));
+}
+function pilClassForm(c){
+  c=c||{};
+  openModal('<div class="modal-head"><h3>'+(c.id?'Editar turma':'Nova turma')+'</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body">'
+    + '<div class="field"><label>Nome</label><input id="pc-name" value="'+escapeHtml(c.name||'')+'" placeholder="Turma manhã"/></div>'
+    + '<div class="field-row"><div class="field"><label>Dia da semana</label><select id="pc-day">'+PIL_DAYS.map((n,i)=>'<option value="'+i+'" '+(pilNum(c.weekday)===i?'selected':'')+'>'+n+'</option>').join('')+'</select></div><div class="field"><label>Horário</label><input id="pc-time" type="time" value="'+escapeHtml(c.time||'')+'"/></div></div>'
+    + '<div class="field-row"><div class="field"><label>Vagas</label><input id="pc-cap" type="number" min="1" value="'+escapeHtml(c.capacity||'6')+'"/></div><div class="field"><label>Instrutor</label><input id="pc-ins" value="'+escapeHtml(c.instructor||'')+'"/></div></div>'
+    + '<div class="field"><label>Status</label><select id="pc-active"><option value="1" '+(c.active!==false?'selected':'')+'>Ativa</option><option value="0" '+(c.active===false?'selected':'')+'>Inativa</option></select></div>'
+    + '<p class="err" id="pc-err"></p></div><div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="pc-save">Salvar</button></div>',
+    function(m){ m.querySelector('#pc-save').addEventListener('click', async ()=>{
+      const name=m.querySelector('#pc-name').value.trim(), time=m.querySelector('#pc-time').value;
+      if(!name||!time){ m.querySelector('#pc-err').textContent='Informe nome e horário.'; return; }
+      const obj={name,time,weekday:pilNum(m.querySelector('#pc-day').value),capacity:pilNum(m.querySelector('#pc-cap').value)||6,instructor:m.querySelector('#pc-ins').value.trim(),active:m.querySelector('#pc-active').value==='1'};
+      try{ if(c.id) await Store.update('pilatesClasses',c.id,obj); else await Store.add('pilatesClasses',obj); closeModal(); showToast('Turma salva.'); }
+      catch(e){ m.querySelector('#pc-err').textContent='Não foi possível salvar: '+(e.code||e.message); }
+    }); });
+}
+
+function pilGrid(root){
+  const act=pilActiveStudents();
+  const classes=pilD().pilatesClasses.filter(c=>c.active!==false);
+  const times=[...new Set(classes.map(c=>c.time||''))].sort();
+  if(!classes.length){ root.innerHTML='<div class="card">'+pilEmpty('Crie turmas para ver a grade semanal.')+'</div>'; return; }
+  const days=[1,2,3,4,5,6,0];
+  root.innerHTML='<div class="card"><div class="card-body tight"><div class="table-wrap"><table><thead><tr><th>Horário</th>'+days.map(i=>'<th>'+PIL_DAYS[i]+'</th>').join('')+'</tr></thead><tbody>'
+    + times.map(t=>'<tr><td class="cell-strong">'+escapeHtml(t)+'</td>'+days.map(i=>{ const cs=classes.filter(c=>(c.time||'')===t&&pilNum(c.weekday)===i);
+        return '<td style="vertical-align:top">'+(cs.map(c=>{ const al=act.filter(a=>(a.classIds||[]).includes(c.id)); return '<div style="margin-bottom:6px"><div style="font-weight:600;color:var(--ink)">'+escapeHtml(c.name)+' <span class="badge '+(al.length>=pilNum(c.capacity)?'warn':'good')+'">'+al.length+'/'+escapeHtml(c.capacity)+'</span></div><div class="muted" style="font-size:11.5px">'+(al.map(a=>escapeHtml(a.name.split(' ')[0])).join(', ')||'sem alunos')+'</div></div>'; }).join('')||'<span class="muted">·</span>')+'</td>'; }).join('')+'</tr>').join('')
+    + '</tbody></table></div></div></div>';
+}
+
+function pilPayments(root,actions){
+  const mk=pilPayments.month||monthKey(todayISO()); pilPayments.month=mk;
+  actions.innerHTML='<input type="month" id="pil-month" value="'+mk+'" style="width:auto"/> <button class="btn btn-primary" id="pil-gen">'+icon('plus')+'<span>Gerar mensalidades</span></button>';
+  actions.querySelector('#pil-month').addEventListener('change',e=>{ pilPayments.month=e.target.value||mk; renderView(); });
+  actions.querySelector('#pil-gen').addEventListener('click', async ()=>{
+    const pays=pilD().pilatesPayments.filter(p=>p.month===mk); let n=0;
+    for(const s of pilActiveStudents()){
+      if(pays.some(p=>p.studentId===s.id)) continue;
+      const amount=pilStudentPrice(s); if(amount<=0) continue;
+      const dd=String(Math.min(28,pilNum(s.dueDay)||10)).padStart(2,'0');
+      await Store.add('pilatesPayments',{studentId:s.id,studentName:s.name,month:mk,amount,dueDate:mk+'-'+dd,status:'pendente'}); n++;
+    }
+    showToast(n?n+' mensalidade(s) gerada(s).':'Nada a gerar: todos os alunos ativos já têm mensalidade neste mês.');
+  });
+  const list=pilD().pilatesPayments.filter(p=>p.month===mk).sort((a,b)=>(a.studentName||'').localeCompare(b.studentName||'','pt-BR'));
+  const today=todayISO();
+  const total=list.reduce((s,p)=>s+pilNum(p.amount),0), paid=list.filter(p=>p.status==='pago').reduce((s,p)=>s+pilNum(p.amount),0);
+  root.innerHTML='<div class="kpi-grid">'+pilKpi('Cobrado no mês',fmtMoney(total),list.length+' mensalidade(s)')+pilKpi('Recebido',fmtMoney(paid),list.filter(p=>p.status==='pago').length+' paga(s)')+pilKpi('Em aberto',fmtMoney(total-paid),list.filter(p=>p.status!=='pago').length+' pendente(s)')+'</div>'
+    + '<div class="card"><div class="card-body tight">'+(list.length?'<div class="table-wrap"><table><thead><tr><th>Aluno</th><th>Vencimento</th><th>Valor</th><th>Status</th><th></th></tr></thead><tbody>'
+    + list.map(p=>{ const late=p.status!=='pago'&&p.dueDate<today; return '<tr><td class="cell-strong">'+escapeHtml(p.studentName||'')+'</td><td>'+escapeHtml((p.dueDate||'').split('-').reverse().join('/'))+'</td><td class="tnum">'+fmtMoney(p.amount)+'</td><td><span class="badge '+(p.status==='pago'?'good':late?'bad':'warn')+'">'+(p.status==='pago'?'Pago':late?'Atrasado':'Pendente')+'</span></td><td><div class="row-actions">'+(p.status==='pago'?'<button class="btn btn-sm" data-undo="'+p.id+'">Desfazer</button>':'<button class="btn btn-sm btn-primary" data-pay="'+p.id+'">'+icon('check')+'<span>Marcar pago</span></button>')+'</div></td></tr>'; }).join('')
+    + '</tbody></table></div>':pilEmpty('Sem mensalidades neste mês. Use "Gerar mensalidades".'))+'</div></div>';
+  root.querySelectorAll('[data-pay]').forEach(b=>b.addEventListener('click',()=>Store.update('pilatesPayments',b.dataset.pay,{status:'pago',paidAt:today})));
+  root.querySelectorAll('[data-undo]').forEach(b=>b.addEventListener('click',()=>Store.update('pilatesPayments',b.dataset.undo,{status:'pendente',paidAt:''})));
+}
+/* ====================== /PILATES ====================== */
+
 const gate = document.getElementById('pin-gate');
 if(!firebaseAuth){
   bootApp();
