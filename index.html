@@ -561,7 +561,7 @@
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-c · busca e turmas</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-d · busca completa</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -6854,7 +6854,7 @@ function pilStudentForm(st){
     '<div class="modal-head"><h3>'+(st.id?'Editar aluno':'Novo aluno')+'</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body">'
     + '<div class="field"><label>Já é paciente do Recovery? <span class="hint">(opcional — é a mesma pessoa, evita cadastrar de novo)</span></label>'
     + '<div id="ps-link-chip" style="display:none"></div>'
-    + '<input id="ps-search" type="search" autocomplete="off" placeholder="Digite o nome ou telefone para buscar"/>'
+    + '<input id="ps-search" type="search" autocomplete="off" placeholder="Digite nome e sobrenome (ou telefone)"/>'
     + '<div id="ps-results" style="display:none;border:1px solid var(--border);border-radius:10px;max-height:190px;overflow:auto;background:var(--surface)"></div></div>'
     + '<div class="field"><label>Nome</label><input id="ps-name" value="'+escapeHtml(st.name||'')+'"/></div>'
     + '<div class="field-row"><div class="field"><label>Telefone</label><input id="ps-phone" inputmode="tel" value="'+escapeHtml(st.phone||'')+'"/></div><div class="field"><label>Nascimento</label><input id="ps-birth" type="date" value="'+escapeHtml(st.birth||'')+'"/></div></div>'
@@ -6875,18 +6875,28 @@ function pilStudentForm(st){
         } else { chip.style.display='none'; inp.style.display=''; }
       }
       const res=$('#ps-results');
-      $('#ps-search').addEventListener('input',e=>{
-        const q=normalizeSearch(e.target.value);
-        if(q.length<2){ res.style.display='none'; return; }
-        const hits=d.clients.filter(c=>normalizeSearch(c.name).includes(q)||String(c.phone||'').replace(/\D/g,'').includes(q.replace(/\D/g,'')||'§')).slice(0,8);
+      function runSearch(){
+        const raw=$('#ps-search').value;
+        const words=normalizeSearch(raw).split(/\s+/).filter(Boolean);
+        const digits=raw.replace(/\D/g,'');
+        if(!words.length){ res.style.display='none'; return; }
+        const nm=c=>normalizeSearch(c.name||'');
+        let hits=d.clients.filter(c=>{ const n=nm(c); if(words.every(w=>n.includes(w))) return true; return digits.length>=4 && String(c.phone||'').replace(/\D/g,'').includes(digits); });
+        const first=words[0];
+        hits.sort((a,b)=>{ const sa=nm(a).startsWith(first)?0:1, sb=nm(b).startsWith(first)?0:1; return sa-sb || (a.name||'').localeCompare(b.name||'','pt-BR'); });
+        const total=hits.length; hits=hits.slice(0,40);
         res.style.display='';
-        res.innerHTML=hits.length?hits.map(c=>'<button type="button" data-pick="'+c.id+'" class="navlink" style="border-radius:0;border-bottom:1px solid var(--border);display:block"><div style="font-weight:600;color:var(--ink)">'+escapeHtml(c.name)+'</div><div class="muted" style="font-size:11.5px;font-weight:400">'+escapeHtml(c.phone||'sem telefone')+'</div></button>').join(''):'<div class="muted" style="padding:12px;font-size:12.5px">Nenhum cliente encontrado. Preencha os dados abaixo para cadastrar um aluno novo.</div>';
+        res.style.maxHeight='260px';
+        res.innerHTML=(total?'<div class="muted" style="padding:6px 12px;font-size:11px;border-bottom:1px solid var(--border)">'+total+' cliente(s) encontrado(s)'+(total>40?' — mostrando os 40 primeiros em ordem alfabética, digite mais do nome para filtrar':' — em ordem alfabética')+'</div>':'')
+          + (total?hits.map(c=>'<button type="button" data-pick="'+c.id+'" class="navlink" style="border-radius:0;border-bottom:1px solid var(--border);display:block"><div style="font-weight:600;color:var(--ink)">'+escapeHtml(c.name)+'</div><div class="muted" style="font-size:11.5px;font-weight:400">'+escapeHtml(c.phone||'sem telefone')+'</div></button>').join('')
+          :'<div class="muted" style="padding:12px;font-size:12.5px">Nenhum cliente encontrado. Tente nome e sobrenome, ou preencha os dados abaixo para cadastrar um aluno novo.</div>');
         res.querySelectorAll('[data-pick]').forEach(b=>b.addEventListener('click',()=>{
           const c=d.clients.find(x=>x.id===b.dataset.pick); if(!c) return;
           linked=c.id; $('#ps-name').value=c.name||''; $('#ps-phone').value=c.phone||''; $('#ps-birth').value=c.birthDate||c.birth||'';
           res.style.display='none'; $('#ps-search').value=''; paintLink();
         }));
-      });
+      }
+      $('#ps-search').addEventListener('input',runSearch);
       paintLink();
       /* --- turmas: escolhe o dia, depois o horário --- */
       const quota=()=>{ const p=pilPlan($('#ps-plan').value); const n=sel.size; $('#ps-quota').textContent=p?('· plano de '+p.perWeek+'x/semana · escolhidas: '+n+(n>pilNum(p.perWeek)?' (acima do plano)':'')):('· escolhidas: '+n); $('#ps-quota').style.color=(p&&n>pilNum(p.perWeek))?'var(--bad)':''; };
