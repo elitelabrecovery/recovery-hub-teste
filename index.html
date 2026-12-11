@@ -563,6 +563,7 @@
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
       <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">Recovery Hub v2026.09.05</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
+      <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
         <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5.5" stroke-width="1.7"/><circle cx="12" cy="12" r="4.2" stroke-width="1.7"/><circle cx="17.2" cy="6.8" r="1.1" fill="currentColor" stroke="none"/></svg>
         <span>@elitelabrecovery</span>
@@ -669,6 +670,8 @@
     if(firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith('COLE_AQUI')){
       firebase.initializeApp(firebaseConfig);
       firebaseDb = firebase.firestore();
+      // Cache offline (IndexedDB): reabrir/recarregar o app em pouco tempo lê só o que mudou, em vez de baixar tudo de novo.
+      try{ firebaseDb.enablePersistence({synchronizeTabs:true}).catch(function(e){ console.warn('Cache offline indisponível:', e && e.code); }); }catch(e){}
       firebaseAuth = firebase.auth();
     }
   }catch(e){ console.warn('Firebase não configurado ou falhou ao iniciar:', e); firebaseDb=null; firebaseAuth=null; }
@@ -1155,6 +1158,18 @@ const NFSE_STATUS_ORDER = ['pendente','emitida','nao_aplicavel'];
 const CLIENT_STATUS = { ativo:{label:'Ativo',cls:'good'}, inativo:{label:'Inativo',cls:'muted'} };
 const CLIENT_TIERS = { ouro:{label:'Ouro',cls:'tier-ouro'}, prata:{label:'Prata',cls:'tier-prata'}, bronze:{label:'Bronze',cls:'tier-bronze'} };
 
+/* ---------- ESTIMATIVA DE LEITURAS (este aparelho) ---------- */
+const ReadStats = {
+  key:'rh_reads_v1',
+  _load(){ try{ return JSON.parse(localStorage.getItem(this.key)||'{}'); }catch(e){ return {}; } },
+  _day(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); },
+  _save(o){ try{ const ks=Object.keys(o).sort(); while(ks.length>30) delete o[ks.shift()]; localStorage.setItem(this.key, JSON.stringify(o)); }catch(e){} },
+  add(n){ if(!n) return; const o=this._load(), k=this._day(); o[k]=o[k]||{r:0,o:0}; o[k].r+=n; this._save(o); this.paint(); },
+  open(){ const o=this._load(), k=this._day(); o[k]=o[k]||{r:0,o:0}; o[k].o+=1; this._save(o); },
+  today(){ const o=this._load(); return o[this._day()]||{r:0,o:0}; },
+  paint(){ try{ const el=document.getElementById('reads-stat'); if(!el) return; const t=this.today(); el.textContent='Leituras hoje neste aparelho: '+t.r.toLocaleString('pt-BR')+' · aberturas: '+t.o; }catch(e){} }
+};
+
 /* ---------- STORE ---------- */
 const Store = {
   mode:'connecting', // 'firebase' | 'local'
@@ -1180,24 +1195,23 @@ const Store = {
     // Idempotente: o Firestore pode ser iniciado em paralelo com a leitura do perfil da equipe (ver onAuthStateChanged).
     if(this._inited) return;
     this._inited=true; this._unsubs=this._unsubs||[];
+    ReadStats.open();
     if(typeof firebaseDb!=='undefined' && firebaseDb){
       this.db=firebaseDb; this.mode='firebase';
       setSyncPill('firebase');
       ['clients','services','appointments','transactions','recurringExpenses','assessments','settings','bankAccounts','bankAccountHistory','bankAccountTotalHistory','events','eventParticipants'].forEach(coll=>{
         this._unsubs.push(this.db.collection(coll).onSnapshot(snap=>{
+          try{ if(!snap.metadata.fromCache) ReadStats.add(snap.docChanges().length); }catch(e){}
+          if(coll==='services' && snap.empty && !snap.metadata.fromCache && !this._seeded){
+            this._seeded=true; // semear serviços padrão uma única vez, sem leitura extra
+            try{ seedServices().forEach(s=> this.db.collection('services').add(s)); }catch(e){}
+          }
           this.data[coll]=snap.docs.map(d=>({id:d.id,...d.data()}));
           if(coll==='appointments') this.apptsLoaded = true;
           this.loadedColls.add(coll);
           this.emit();
         }, err=>{ console.warn('firebase error',coll,err); setSyncPill('error'); }));
       });
-      // seed default services once, if empty
-      setTimeout(async ()=>{
-        try{
-          const snap = await this.db.collection('services').get();
-          if(snap.empty){ seedServices().forEach(s=> this.db.collection('services').add(s)); }
-        }catch(e){}
-      }, 800);
     } else {
       this.mode='local';
       setSyncPill('local');
@@ -1670,8 +1684,8 @@ async function loadTeamUserProfile(user){
         if(d.blocked){
           showToast('Seu acesso foi bloqueado por um administrador.');
           try{ docsClearLocal(); }catch(e){}
-          firebaseAuth.signOut();
-          setTimeout(function(){ location.reload(); }, 1200);
+          firebaseAuth.signOut().then(function(){ try{ Store.stop(); return firebaseDb.terminate().then(function(){ return firebaseDb.clearPersistence(); }); }catch(e){} }).catch(function(){});
+          setTimeout(function(){ location.reload(); }, 1800);
         }
       }
     });
@@ -1736,11 +1750,13 @@ function renderCurrentUserBox(){
   const box = document.getElementById('current-user-box');
   if(!box || !currentTeamUser) return;
   const roleLabel = currentTeamUser.role==='admin' ? 'Administrador' : 'Equipe';
+  try{ const rs=document.getElementById('reads-stat'); if(rs){ rs.style.display = currentTeamUser.role==='admin' ? '' : 'none'; ReadStats.paint(); } }catch(e){}
   box.innerHTML = '<div style="overflow:hidden;"><div style="font-weight:700;font-size:12px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="'+escapeHtml(currentTeamUser.name||'')+'">'+escapeHtml(currentTeamUser.name||currentTeamUser.email||'')+'</div><div class="muted" style="font-size:10.5px;">'+roleLabel+'</div></div><button class="btn btn-ghost btn-sm" id="btn-logout" type="button">Sair</button>';
   const btn = document.getElementById('btn-logout');
   if(btn) btn.addEventListener('click', async function(){
     try{ docsClearLocal(); }catch(e){}
     try{ await firebaseAuth.signOut(); }catch(e){}
+    try{ Store.stop(); await firebaseDb.terminate(); await firebaseDb.clearPersistence(); }catch(e){}
     location.reload();
   });
 }
