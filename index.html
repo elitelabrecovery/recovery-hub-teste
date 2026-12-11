@@ -6666,30 +6666,59 @@ VIEWS.push(
   {id:'pil_payments', label:'Mensalidades', icon:'finance', group:'Pilates'}
 );
 Object.assign(VIEW_META,{
-  pil_dashboard:{title:'Pilates · Painel', sub:'Alunos, mensalidades e tendência do mês'},
-  pil_students:{title:'Pilates · Alunos', sub:'Cadastro separado do Recovery, com vínculo opcional'},
-  pil_plans:{title:'Pilates · Planos', sub:'1, 2 ou 3 aulas por semana, cobrança mensal'},
-  pil_classes:{title:'Pilates · Turmas', sub:'Dia, horário, vagas e alunos'},
-  pil_grid:{title:'Pilates · Grade semanal', sub:'Frequência programada por dia e horário'},
-  pil_payments:{title:'Pilates · Mensalidades', sub:'Cobrança e previsão de faturamento'}
+  pil_dashboard:{title:'Painel', sub:'Pilates · alunos, mensalidades e tendência'},
+  pil_students:{title:'Alunos', sub:'Pilates · cadastro separado, vínculo opcional'},
+  pil_plans:{title:'Planos', sub:'Pilates · 1, 2 ou 3 aulas por semana'},
+  pil_classes:{title:'Turmas', sub:'Pilates · dia, horário e vagas'},
+  pil_grid:{title:'Grade semanal', sub:'Pilates · frequência por dia e horário'},
+  pil_payments:{title:'Mensalidades', sub:'Pilates · cobrança e previsão'}
 });
 const PIL_RENDER = {
   pil_dashboard:pilDashboard, pil_students:pilStudents, pil_plans:pilPlans,
   pil_classes:pilClasses, pil_grid:pilGrid, pil_payments:pilPayments
 };
-/* Navegação: rótulo de seção "Pilates" antes do primeiro item do grupo */
+/* Navegação por unidade: Geral | Recovery | Pilates */
+const UNIT_VIEWS = {
+  geral:['dashboard','accounts','documents','users'],
+  recovery:['rec_dashboard','agenda','assessments','clients','finance','ranking','services','events'],
+  pilates:['pil_dashboard','pil_students','pil_plans','pil_classes','pil_grid','pil_payments']
+};
+const UNIT_LABEL = {geral:'Geral', recovery:'Recovery', pilates:'Pilates'};
+VIEWS.push({id:'rec_dashboard', label:'Visão geral', icon:'dashboard'});
+VIEW_META.rec_dashboard = {title:'Visão geral', sub:'Recovery · resumo do dia e da clínica'};
+function unitOf(view){ for(const u in UNIT_VIEWS){ if(UNIT_VIEWS[u].includes(view)) return u; } return 'geral'; }
 (function(){
-  const _nav=renderNav;
-  renderNav=function(){
-    _nav();
-    const nav=document.getElementById('nav');
-    const first=nav.querySelector('[data-view="pil_dashboard"]');
-    if(first && !nav.querySelector('.nav-section')){
-      const h=document.createElement('div'); h.className='nav-section'; h.textContent='Pilates';
-      h.style.cssText='font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:14px 12px 4px;';
-      nav.insertBefore(h, first);
-    }
-  };
+  const st=document.createElement('style');
+  st.textContent=`
+  .unit-switch{display:flex;gap:4px;padding:4px;background:var(--surface-2);border-radius:11px;margin:0 0 12px;}
+  .unit-switch button{flex:1;border:none;background:none;padding:8px 4px;border-radius:8px;font:inherit;font-size:12.5px;font-weight:600;color:var(--ink-soft);cursor:pointer;}
+  .unit-switch button.active{background:var(--surface);color:var(--accent-strong);box-shadow:0 1px 3px rgba(0,0,0,.08);}
+  .unit-sec{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:2px 6px 8px;}
+  .gen-sec{display:flex;align-items:center;gap:10px;margin:22px 0 12px;font-family:'Bebas Neue',Inter,sans-serif;font-size:20px;letter-spacing:.02em;color:var(--ink);}
+  .gen-sec::after{content:"";flex:1;height:1px;background:var(--border);}
+  @media (max-width:760px){
+    #topbar > div:first-child{flex:1;min-width:0;}
+    #topbar > div:first-child > div:last-child{min-width:0;}
+    #topbar h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    #topbar .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    #topbar > div:last-child{flex:none;}
+    #pil-month{width:132px;padding:8px;font-size:12.5px;}
+  }`;
+  document.head.appendChild(st);
+})();
+renderNav=function(){
+  const nav=document.getElementById('nav');
+  const isAdmin = typeof currentTeamUser!=='undefined' && currentTeamUser && currentTeamUser.role==='admin';
+  const unit=unitOf(currentView);
+  let sw=document.getElementById('unit-switch');
+  if(!sw){ sw=document.createElement('div'); sw.id='unit-switch'; sw.className='unit-switch'; nav.parentNode.insertBefore(sw, nav); }
+  sw.innerHTML=Object.keys(UNIT_VIEWS).map(u=>'<button data-unit="'+u+'" class="'+(u===unit?'active':'')+'">'+UNIT_LABEL[u]+'</button>').join('');
+  sw.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{ currentView=UNIT_VIEWS[b.dataset.unit][0]; renderNav(); renderView(); }));
+  const items=UNIT_VIEWS[unit].map(id=>VIEWS.find(v=>v.id===id)).filter(v=>v && (!v.adminOnly||isAdmin));
+  nav.innerHTML=items.map(v=>'<button class="navlink '+(v.id===currentView?'active':'')+'" data-view="'+v.id+'">'+icon(v.icon)+'<span>'+v.label+'</span></button>').join('');
+  nav.querySelectorAll('.navlink').forEach(btn=>btn.addEventListener('click',()=>{ currentView=btn.dataset.view; renderNav(); renderView(); document.getElementById('sidebar').classList.remove('open'); }));
+};
+(function(){
   const _rv=renderView;
   renderView=function(){
     if(PIL_RENDER[currentView]){
@@ -6700,7 +6729,17 @@ const PIL_RENDER = {
       const root=document.getElementById('view-root'), actions=document.getElementById('topbar-actions');
       actions.innerHTML='';
       PIL_RENDER[currentView](root,actions);
-    } else _rv();
+    } else if(currentView==='rec_dashboard'){
+      document.getElementById('view-title').textContent=VIEW_META.rec_dashboard.title;
+      document.getElementById('view-sub').textContent=VIEW_META.rec_dashboard.sub;
+      const root=document.getElementById('view-root'), actions=document.getElementById('topbar-actions');
+      actions.innerHTML=''; renderDashboard(root,actions);
+    } else if(currentView==='dashboard'){
+      Pilates.ensure(); genDashboard();
+    } else {
+      _rv();
+      if(unitOf(currentView)==='recovery'){ const sub=document.getElementById('view-sub'); if(sub && sub.textContent.indexOf('Recovery')!==0) sub.textContent='Recovery · '+sub.textContent; }
+    }
   };
 })();
 
@@ -6712,6 +6751,51 @@ function pilStudentPrice(s){ if(s.customPrice) return pilNum(s.customPrice); con
 function pilStudent(id){ return pilD().pilatesStudents.find(s=>s.id===id); }
 function pilKpi(label,value,sub){ return '<div class="kpi"><div class="kpi-label">'+label+'</div><div class="kpi-value tnum">'+value+'</div><div class="kpi-delta flat">'+sub+'</div></div>'; }
 function pilEmpty(msg){ return '<div class="card-body muted" style="text-align:center;padding:36px 16px;">'+msg+'</div>'; }
+
+function pilTrendCard(){
+  const d=pilD(), today=todayISO(), mk=monthKey(today);
+  const act=pilActiveStudents();
+  const forecast=act.reduce((s,x)=>s+pilStudentPrice(x),0);
+  const pays=d.pilatesPayments.filter(p=>p.month===mk);
+  const paid=pays.filter(p=>p.status==='pago').reduce((s,p)=>s+pilNum(p.amount),0);
+  const pending=pays.filter(p=>p.status!=='pago').reduce((s,p)=>s+pilNum(p.amount),0);
+  const notGen=act.filter(s=>!pays.some(p=>p.studentId===s.id)).reduce((s,x)=>s+pilStudentPrice(x),0);
+  const pct=forecast>0?Math.min(100,Math.round(paid/forecast*100)):0;
+  const monthName=new Date().toLocaleDateString('pt-BR',{month:'long'});
+  return '<div class="card"><div class="card-head"><h3>Tendência do mês · Pilates</h3><span class="muted" style="font-size:12px;text-transform:capitalize">'+monthName+'</span></div><div class="card-body">'
+    + '<div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:8px;gap:8px;flex-wrap:wrap"><span>Recebido <strong>'+fmtMoney(paid)+'</strong></span><span class="muted">previsto '+fmtMoney(forecast)+'</span></div>'
+    + '<div style="height:10px;background:var(--surface-2);border-radius:99px;overflow:hidden"><div style="height:100%;width:'+pct+'%;background:var(--accent)"></div></div>'
+    + '<div class="muted" style="font-size:12px;margin-top:10px">'+pct+'% da previsão recebido · '+fmtMoney(pending)+' cobrado e não pago'+(notGen>0?' · '+fmtMoney(notGen)+' ainda sem mensalidade gerada':'')+'</div>'
+    + '</div></div>';
+}
+function genDashboard(){
+  const meta=VIEW_META.dashboard;
+  document.getElementById('view-title').textContent='Visão geral';
+  document.getElementById('view-sub').textContent='Geral · Recovery + Pilates somados';
+  const root=document.getElementById('view-root'), actions=document.getElementById('topbar-actions');
+  actions.innerHTML='';
+  const d=Store.data, today=todayISO(), mk=monthKey(today);
+  const recRev=d.transactions.filter(t=>t.type==='receita'&&monthKey(t.date)===mk).reduce((s,t)=>s+Number(t.amount||0),0);
+  const exp=d.transactions.filter(t=>t.type==='despesa'&&monthKey(t.date)===mk).reduce((s,t)=>s+Number(t.amount||0),0);
+  const pays=d.pilatesPayments.filter(p=>p.month===mk);
+  const pilRev=pays.filter(p=>p.status==='pago').reduce((s,p)=>s+pilNum(p.amount),0);
+  const pilForecast=pilActiveStudents().reduce((s,x)=>s+pilStudentPrice(x),0);
+  const rev=recRev+pilRev, saldo=rev-exp;
+  const people=d.clients.filter(c=>c.status!=='inativo').length, alunos=pilActiveStudents().length;
+  root.innerHTML=
+    '<div class="kpi-grid">'
+    + pilKpi('Receita do mês',fmtMoney(rev),'Recovery '+fmtMoney(recRev)+' · Pilates '+fmtMoney(pilRev))
+    + pilKpi('Despesas do mês',fmtMoney(exp),'lançadas no financeiro')
+    + '<div class="kpi"><div class="kpi-label">Saldo do mês</div><div class="kpi-value tnum" style="color:'+(saldo>=0?'var(--good)':'var(--bad)')+'">'+fmtMoney(saldo)+'</div><div class="kpi-delta '+(saldo>=0?'up':'down')+'">'+(saldo>=0?'Positivo':'Negativo')+'</div></div>'
+    + pilKpi('Previsão Pilates',fmtMoney(pilForecast),'mensalidades dos alunos ativos')
+    + pilKpi('Pacientes ativos',people,'Recovery')
+    + pilKpi('Alunos ativos',alunos,'Pilates')
+    + '</div>'
+    + '<div id="gen-pil" style="margin-bottom:6px"></div>'
+    + '<div class="gen-sec">Recovery</div><div id="gen-rec"></div>';
+  document.getElementById('gen-pil').innerHTML=pilTrendCard();
+  renderDashboard(document.getElementById('gen-rec'), actions);
+}
 
 function pilDashboard(root){
   const d=pilD(), today=todayISO(), mk=monthKey(today);
