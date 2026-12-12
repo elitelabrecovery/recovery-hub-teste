@@ -561,7 +561,7 @@
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-o · grade mensal e histórico</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-p · fichas, aulas, reposições e vínculo Recovery</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -6638,7 +6638,7 @@ function bootApp(){
 /* ====================== PILATES (fase 1) ======================
    Módulo aditivo: coleções próprias (pilatesStudents/Plans/Classes/Payments), carregadas só ao abrir o Pilates.
    Não altera nenhum dado nem tela do Recovery. */
-const PIL_COLLS = ['pilatesStudents','pilatesPlans','pilatesClasses','pilatesPayments','pilatesExpenses'];
+const PIL_COLLS = ['pilatesStudents','pilatesPlans','pilatesClasses','pilatesPayments','pilatesExpenses','pilatesEvaluations','pilatesEvolutions','pilatesLessons','pilatesMakeups'];
 const PIL_DAYS = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 PIL_COLLS.forEach(c=>{ if(!Store.data[c]) Store.data[c]=[]; });
 const Pilates = {
@@ -6660,6 +6660,10 @@ const Pilates = {
 VIEWS.push(
   {id:'pil_dashboard', label:'Visão geral', icon:'dashboard', group:'Pilates'},
   {id:'pil_students', label:'Alunos', icon:'clients', group:'Pilates'},
+  {id:'pil_records', label:'Fichas e histórico', icon:'assess', group:'Pilates'},
+  {id:'pil_evals', label:'Avaliações', icon:'assess', group:'Pilates'},
+  {id:'pil_lessons', label:'Aulas', icon:'agenda', group:'Pilates'},
+  {id:'pil_makeups', label:'Reposições', icon:'events', group:'Pilates'},
   {id:'pil_plans', label:'Planos', icon:'services', group:'Pilates'},
   {id:'pil_classes', label:'Turmas', icon:'users', group:'Pilates'},
   {id:'pil_grid', label:'Grade semanal', icon:'agenda', group:'Pilates'},
@@ -6671,6 +6675,10 @@ VIEWS.push(
 Object.assign(VIEW_META,{
   pil_dashboard:{title:'Visão geral', sub:'Pilates · alunos, mensalidades e tendência'},
   pil_students:{title:'Alunos', sub:'Pilates · cadastro separado, vínculo opcional'},
+  pil_records:{title:'Fichas e histórico', sub:'Pilates · prontuário, evolução e gráficos por aluno'},
+  pil_evals:{title:'Avaliações', sub:'Pilates · entrevista inicial e reavaliações'},
+  pil_lessons:{title:'Aulas', sub:'Pilates · registro pós-aula, ausências e visitantes'},
+  pil_makeups:{title:'Reposições', sub:'Pilates · reposição de aulas por aluno'},
   pil_plans:{title:'Planos', sub:'Pilates · de 1 a 5 aulas por semana'},
   pil_classes:{title:'Turmas', sub:'Pilates · dia, horário e vagas'},
   pil_grid:{title:'Grade semanal', sub:'Pilates · frequência por dia e horário'},
@@ -6680,14 +6688,14 @@ Object.assign(VIEW_META,{
   pil_ranking:{title:'Rankings', sub:'Pilates · alunos, turmas e planos'}
 });
 const PIL_RENDER = {
-  pil_dashboard:pilDashboard, pil_students:pilStudents, pil_plans:pilPlans,
+  pil_dashboard:pilDashboard, pil_students:pilStudents, pil_records:pilRecords, pil_evals:pilEvals, pil_lessons:pilLessons, pil_makeups:pilMakeups, pil_plans:pilPlans,
   pil_classes:pilClasses, pil_grid:pilGrid, pil_month:pilMonthGrid, pil_payments:pilPayments, pil_finance:pilFinance, pil_ranking:pilRanking
 };
 /* Navegação por unidade: Geral | Recovery | Pilates */
 const UNIT_VIEWS = {
   geral:['dashboard','accounts','documents','users'],
   recovery:['rec_dashboard','agenda','assessments','clients','finance','ranking','services','events'],
-  pilates:['pil_dashboard','pil_students','pil_plans','pil_classes','pil_grid','pil_month','pil_payments','pil_finance','pil_ranking']
+  pilates:['pil_dashboard','pil_students','pil_records','pil_evals','pil_lessons','pil_makeups','pil_plans','pil_classes','pil_grid','pil_month','pil_payments','pil_finance','pil_ranking']
 };
 const UNIT_LABEL = {geral:'Geral', recovery:'Recovery', pilates:'Pilates'};
 VIEWS.push({id:'rec_dashboard', label:'Visão geral', icon:'dashboard'});
@@ -6882,12 +6890,19 @@ function pilExpenseForm(e){
 const pilRkPer={from:'',to:''};
 function pilRanking(root){
   const d=pilD(); const tab=pilRanking.tab||'alunos-fat';
-  const tabs=[['alunos-fat','Alunos por faturamento'],['planos-rec','Planos por faturamento'],['planos-n','Planos por alunos'],['turmas','Turmas por ocupação'],['dias','Dias da semana'],['mensal','Receita por mês']];
+  const tabs=[['alunos-fat','Alunos por faturamento'],['alunos-freq','Alunos por frequência'],['faltas-aluno','Faltas por aluno'],['faltas-dia','Faltas por dia da semana'],['planos-rec','Planos por faturamento'],['planos-n','Planos por alunos'],['turmas','Turmas por ocupação'],['dias','Dias da semana'],['mensal','Receita por mês']];
   const paidIn=d.pilatesPayments.filter(p=>p.status==='pago'&&pilInRange(p.paidAt||p.dueDate,pilRkPer));
   const act=pilActiveStudents();
   let rows=[],money=false,col='',vlabel='',name=r=>r.label,sub=r=>r.sub||'';
   if(tab==='alunos-fat'){ const t={}; paidIn.forEach(p=>{ t[p.studentId]=(t[p.studentId]||0)+pilNum(p.amount); });
     rows=d.pilatesStudents.map(s=>({label:s.name,sub:(pilPlan(s.planId)||{}).name||'',value:t[s.id]||0})).filter(r=>r.value>0); money=true; col='Aluno'; vlabel='Total pago'; }
+  else if(tab==='alunos-freq'||tab==='faltas-aluno'){ const att=pilAttRecords().filter(a=>pilInRange(a.date,pilRkPer)||!(pilRkPer.from||pilRkPer.to)); const t={};
+    att.forEach(a=>{ const r=t[a.sid]=t[a.sid]||{p:0,sem:0,com:0,n:a.name}; if(pilIsPres(a.status)) r.p++; else if(a.status==='falta_sem') r.sem++; else r.com++; });
+    rows=Object.keys(t).map(sid=>{ const r=t[sid], f=r.sem+r.com, tot=r.p+f; const st=pilStudent(sid); return {label:(st?st.name:r.n)||'—',sub:tab==='faltas-aluno'?(r.sem+' sem aviso · '+r.com+' com aviso · '+(tot?Math.round(f/tot*100):0)+'% das aulas'):(f+' falta(s) · assiduidade '+(tot?Math.round(r.p/tot*100):0)+'%'),value:tab==='faltas-aluno'?f:r.p}; }).filter(r=>r.value>0);
+    col='Aluno'; vlabel=tab==='faltas-aluno'?'Faltas':'Presenças'; }
+  else if(tab==='faltas-dia'){ const att=pilAttRecords().filter(a=>pilInRange(a.date,pilRkPer)||!(pilRkPer.from||pilRkPer.to)); const t={};
+    att.forEach(a=>{ const w=new Date(a.date+'T12:00:00').getDay(); const r=t[w]=t[w]||{f:0,n:0}; r.n++; if(!pilIsPres(a.status)) r.f++; });
+    rows=Object.keys(t).map(w=>({label:PIL_DAYS[+w],sub:t[w].n+' registro(s) · '+Math.round(t[w].f/t[w].n*100)+'% de faltas',value:t[w].f})).filter(r=>r.value>0); col='Dia da semana'; vlabel='Faltas'; }
   else if(tab==='planos-rec'){ const t={}; paidIn.forEach(p=>{ const s=pilStudent(p.studentId); const k=s&&pilPlan(s.planId)?pilPlan(s.planId).name:'Valor combinado (sem plano)'; t[k]=(t[k]||0)+pilNum(p.amount); });
     rows=Object.keys(t).map(k=>({label:k,value:t[k]})); money=true; col='Plano'; vlabel='Faturamento'; }
   else if(tab==='planos-n'){ rows=d.pilatesPlans.map(p=>({label:p.name,sub:p.perWeek+'x por semana',value:act.filter(a=>a.planId===p.id).length})).filter(r=>r.value>0); col='Plano'; vlabel='Alunos ativos'; }
@@ -6905,7 +6920,7 @@ function pilRanking(root){
   root.innerHTML=pilPeriodHTML(pilRkPer,['turmas','dias','planos-n'].includes(tab)?'este ranking reflete a situação atual':'')
     +'<div class="tabs" id="rank-tabs">'+tabs.map(t=>'<button class="tab '+(tab===t[0]?'active':'')+'" data-t="'+t[0]+'">'+t[1]+'</button>').join('')+'</div>'
     +'<div class="card" style="margin-top:14px;"><div class="card-head"><h3>'+tabs.find(t=>t[0]===tab)[1]+'</h3><span class="muted" style="font-size:12px;">'+(tab==='mensal'?rows.length+' mês(es)':'Top '+Math.min(10,rows.length))+'</span></div>'+body+'</div>'
-    +'<p class="muted" style="font-size:12px;margin-top:10px">O ranking de frequência dos alunos entra quando o registro de presença / ficha de evolução diária estiver ativo.</p>';
+    +'<p class="muted" style="font-size:12px;margin-top:10px">Frequência e faltas vêm das aulas registradas na seção Aulas (e das sessões avulsas das fichas). Ausência prevista e falta justificada contam como falta com aviso.</p>';
   root.querySelectorAll('#rank-tabs .tab').forEach(t=>t.addEventListener('click',()=>{ pilRanking.tab=t.dataset.t; renderView(); }));
   pilPeriodBind(root,pilRkPer,()=>renderView());
 }
@@ -7114,7 +7129,7 @@ function pilStudents(root,actions){
     {key:'link',label:'Vínculo',val:s=>s.clientId?1:0,html:s=>s.clientId?'<span class="badge good">Também Recovery</span>':'<span class="badge muted">Só Pilates</span>'},
     {key:'created',label:'Cadastro',val:s=>(s.createdAt||'').slice(0,10),html:s=>escapeHtml(s.createdAt?fmtDate(s.createdAt.slice(0,10)):'—')},
     {key:'status',label:'Status',val:s=>s.status==='inativo'?0:1,html:s=>pilStatusBadge(s.status!=='inativo','Ativo','Inativo')},
-    {html:s=>pilEditBtn(s.id)}];
+    {html:s=>'<div class="row-actions"><button class="btn btn-sm btn-ghost" data-rec="'+s.id+'">Ficha</button>'+(s.clientId?'':'<button class="btn btn-sm btn-ghost" data-mkcl="'+s.id+'" title="Criar este aluno como cliente do Recovery">+ Recovery</button>')+'<button class="btn btn-ghost icon-btn" data-edit="'+s.id+'" title="Editar">'+icon('edit')+'</button></div>'}];
   root.innerHTML=pilPeriodHTML(pilStPer,'data de cadastro')
     +'<div class="card" style="margin-bottom:14px"><div class="card-body tight" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><input id="pst-q" type="search" placeholder="Buscar aluno por nome ou telefone" value="'+escapeHtml(pilStudents.q)+'" style="max-width:300px"/>'+pilChips([['all','Todos'],['ativo','Ativos'],['inativo','Inativos']],pilStudents.status,'sf')+'<span class="muted" id="pst-count" style="font-size:12px"></span></div></div>'
     +'<div class="card"><div class="card-body tight" id="pst-table"></div></div>';
@@ -7126,6 +7141,8 @@ function pilStudents(root,actions){
     root.querySelector('#pst-count').textContent=list.length+' aluno(s)';
     root.querySelector('#pst-table').innerHTML=list.length?pilTable(cols,list,pilStSort):pilEmpty('Nenhum aluno encontrado. Use "Novo aluno" — dá para importar de um cliente do Recovery.');
     bindSortHeaders(root.querySelector('#pst-table'),pilStSort,paint);
+    root.querySelectorAll('#pst-table [data-mkcl]').forEach(b=>b.addEventListener('click',()=>pilCreateRecoveryClient(b.dataset.mkcl)));
+    root.querySelectorAll('#pst-table [data-rec]').forEach(b=>b.addEventListener('click',()=>pilOpenRecord(b.dataset.rec)));
     root.querySelectorAll('#pst-table [data-edit]').forEach(b=>b.addEventListener('click',()=>pilStudentForm(pilStudent(b.dataset.edit))));
   }
   root.querySelector('#pst-q').addEventListener('input',e=>{ pilStudents.q=e.target.value; paint(); });
@@ -7453,6 +7470,741 @@ function pilPayments(root,actions){
   root.querySelectorAll('[data-sf]').forEach(b=>b.addEventListener('click',()=>{ pilPayments.status=b.dataset.sf; renderView(); }));
   pilPeriodBind(root,pilPayPer,()=>renderView());
   paintT();
+}
+
+/* ====================== FICHAS DO PILATES (avaliação inicial + evolução por aula) ====================== */
+const PIL_COMORB=['Hipertensão Arterial','Diabetes Mellitus','Doenças Cardíacas ou Vasculares','Problemas Respiratórios (asma, bronquite, etc.)','Hérnia de Disco / Protusão / Dor Ciática','Escoliose ou Alterações Estruturais da Coluna','Osteopenia / Osteoporose','Artrose / Artrite / Tendinite / Bursite','Labirintite / Tonturas / Vertigens','Gestação Atual ou Pós-Parto Recente','Cirurgias Prévias','Fraturas ou Lesões Musculoesqueléticas Prévias','Próteses, Placas, Parafusos ou Marca-passo'];
+const PIL_OBJ=['Alívio de dor','Reabilitação / Pós-operatório','Melhora postural','Fortalecimento / Condicionamento','Mobilidade e flexibilidade','Gestação / Pós-parto','Performance esportiva','Qualidade de vida / Bem-estar','Outro'];
+const PIL_POST=[['Cabeça e Coluna Cervical',['Alinhada','Anteriorizada','Inclinação (D/E)','Rotação (D/E)']],['Cintura Escapular e Ombros',['Nivelados','Elevação (D/E)','Protração','Escápula Alada (D/E)']],['Coluna Torácica e Lombar',['Normal','Hipercifose','Hiperlordose','Retificação','Escoliose']],['Pelve e Quadril',['Neutra','Anteversão','Retroversão','Desnível / Inclinação pélvica']],['Joelhos',['Alinhados','Varo','Valgo','Recurvatum','Flexo']],['Tornozelos e Pés',['Neutros','Pronados','Supinados','Desabamento de Arco (Plano/Cavo)']]];
+const PIL_APAR=['Reformer','Cadillac','Wunda Chair','Ladder Barrel','Mat / Acessórios de solo'];
+const PIL_EQUIP=['REF','CAD','CHR','BAR','MAT','AC'];
+const PIL_PRES={presenca:'Presença',falta_just:'Falta justificada',falta_sem:'Falta sem aviso',reposicao:'Reposição'};
+const PIL_FMD={F:'Fácil',M:'Moderado',D:'Difícil'};
+const PIL_DECISAO=['Manter planejamento vigente','Avançar nível biomecânico','Reavaliação funcional completa imediata','Alta clínica terapêutica'];
+
+(function(){ const st=document.createElement('style'); st.textContent=
+ '.pf-opts{display:flex;flex-wrap:wrap;gap:6px 14px}.field .pf-opt{display:inline-flex;gap:6px;align-items:center;font-size:13px;font-weight:400;color:var(--ink);cursor:pointer}.pf-opt input{width:auto;margin:0}'
+ +'details.pf-sec{border:1px solid var(--border);border-radius:12px;background:var(--surface);overflow:hidden}details.pf-sec>summary{cursor:pointer;list-style:none;padding:11px 14px;font-family:"Bebas Neue",Inter,sans-serif;font-size:18px;letter-spacing:.04em;color:var(--accent-strong);background:var(--accent-soft)}details.pf-sec>summary::-webkit-details-marker{display:none}details.pf-sec>summary:after{content:"＋";float:right;font-family:Inter}details.pf-sec[open]>summary:after{content:"－"}.pf-body{padding:14px;display:flex;flex-direction:column;gap:12px}'
+ +'.pf-comorb{display:grid;grid-template-columns:minmax(0,1.6fr) auto minmax(0,1fr);gap:8px;align-items:center;font-size:13px}@media(max-width:620px){.pf-comorb{grid-template-columns:1fr}}'
+ +'.pf-warn{border:1px solid var(--warn);background:#FBF1DC;border-radius:12px;padding:12px 14px;font-size:13px}.pf-warn h4{margin:0 0 6px;font-family:"Bebas Neue",Inter,sans-serif;letter-spacing:.04em;font-size:16px;color:var(--warn)}';
+ document.head.appendChild(st); })();
+
+const pfGet=(o,p)=>p.split('.').reduce((a,k)=>a==null?undefined:a[k],o);
+function pfSet(o,p,v){ const ks=p.split('.'); let a=o; ks.forEach((k,i)=>{ if(i===ks.length-1) a[k]=v; else a=(a[k]=a[k]||{}); }); }
+const pfv=(o,k)=>{ const v=pfGet(o,k); return v==null?'':v; };
+const pfText=(o,k,l,ph,type)=>`<div class="field"><label>${l}</label><input data-k="${k}" type="${type||'text'}" ${type==='number'?'step="any" inputmode="decimal"':''} value="${escapeHtml(pfv(o,k))}" ${ph?`placeholder="${escapeHtml(ph)}"`:''}/></div>`;
+const pfArea=(o,k,l,ph,h)=>`<div class="field"><label>${l}</label><textarea data-k="${k}" style="min-height:${h||64}px" ${ph?`placeholder="${escapeHtml(ph)}"`:''}>${escapeHtml(pfv(o,k))}</textarea></div>`;
+const pfSel=(o,k,l,opts)=>`<div class="field"><label>${l}</label><select data-k="${k}"><option value="">—</option>${opts.map(x=>{const v=Array.isArray(x)?x[0]:x,t=Array.isArray(x)?x[1]:x;return `<option value="${escapeHtml(v)}" ${String(pfv(o,k))===String(v)?'selected':''}>${escapeHtml(t)}</option>`;}).join('')}</select></div>`;
+const pfChecks=(o,k,l,opts)=>`<div class="field">${l?`<label>${l}</label>`:''}<div class="pf-opts">${opts.map(x=>`<label class="pf-opt"><input type="checkbox" data-k="${k}" data-multi value="${escapeHtml(x)}" ${(pfGet(o,k)||[]).includes(x)?'checked':''}/> ${escapeHtml(x)}</label>`).join('')}</div></div>`;
+const pfRadio=(o,k,l,opts)=>`<div class="field">${l?`<label>${l}</label>`:''}<div class="pf-opts">${opts.map(x=>{const v=Array.isArray(x)?x[0]:x,t=Array.isArray(x)?x[1]:x;return `<label class="pf-opt"><input type="radio" name="r_${k}" data-k="${k}" value="${escapeHtml(v)}" ${String(pfv(o,k))===String(v)?'checked':''}/> ${escapeHtml(t)}</label>`;}).join('')}</div></div>`;
+const pfSec=(t,body,open)=>`<details class="pf-sec" ${open?'open':''}><summary>${t}</summary><div class="pf-body">${body}</div></details>`;
+const pfRow=(...c)=>`<div class="field-row">${c.join('')}</div>`;
+function pfCollect(m){
+  const o={};
+  m.querySelectorAll('[data-k]').forEach(el=>{ const k=el.dataset.k;
+    if(el.type==='checkbox'&&el.hasAttribute('data-multi')){ const a=pfGet(o,k)||[]; if(el.checked) a.push(el.value); pfSet(o,k,a); }
+    else if(el.type==='radio'){ if(el.checked) pfSet(o,k,el.value); else if(pfGet(o,k)===undefined) pfSet(o,k,''); }
+    else pfSet(o,k,(el.value||'').trim()); });
+  return o;
+}
+const pilAge=b=>{ if(!b) return ''; const d=new Date(b+'T12:00:00'), n=new Date(); let a=n.getFullYear()-d.getFullYear(); if(n<new Date(n.getFullYear(),d.getMonth(),d.getDate())) a--; return a>=0&&a<120?a:''; };
+const pilProf=()=>{ try{ return JSON.parse(localStorage.getItem('pil_prof')||'{}'); }catch(e){ return {}; } };
+const pilSaveProf=(n,c)=>{ try{ localStorage.setItem('pil_prof',JSON.stringify({n,c})); }catch(e){} };
+
+/* ---------- Ficha de avaliação / entrevista inicial ---------- */
+function pilEvalForm(ev,studentId,after){
+  ev=ev||{}; const d=pilD();
+  const stu=pilStudent(ev.studentId||studentId)||null;
+  const cl=stu&&stu.clientId?d.clients.find(c=>c.id===stu.clientId):null;
+  const prof=pilProf(); const photos=(ev.photos||[]).slice();
+  const students=d.pilatesStudents.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','pt-BR'));
+  const base=ev.id?ev:{ date:todayISO(), stage:'inicial', profissional:prof.n||'', crefito:prof.c||'', ident:{ nome:stu?stu.name:'', nasc:stu?(stu.birth||''):'', tel:stu?(stu.phone||''):'', cpf:cl?(cl.cpf||''):'', email:cl?(cl.email||''):'' } };
+  const o=base;
+  const comorb=PIL_COMORB.map((n,i)=>`<div class="pf-comorb"><span>${i+1}. ${escapeHtml(n)}</span><span class="pf-opts"><label class="pf-opt"><input type="radio" name="r_anam.como.${i}.v" data-k="anam.como.${i}.v" value="sim" ${pfv(o,'anam.como.'+i+'.v')==='sim'?'checked':''}/> Sim</label><label class="pf-opt"><input type="radio" name="r_anam.como.${i}.v" data-k="anam.como.${i}.v" value="nao" ${pfv(o,'anam.como.'+i+'.v')==='nao'?'checked':''}/> Não</label></span><input data-k="anam.como.${i}.o" value="${escapeHtml(pfv(o,'anam.como.'+i+'.o'))}" placeholder="Observações / ano do diagnóstico"/></div>`).join('');
+  const post=PIL_POST.map((s,i)=>`<div style="border-top:1px dashed var(--border);padding-top:10px">${pfChecks(o,'post.s'+i+'.a','<strong>'+s[0]+'</strong>',s[1])}${pfText(o,'post.s'+i+'.o','Observações')}</div>`).join('');
+  const html=`<div class="modal-head"><h3>${ev.id?'Editar avaliação':'Nova avaliação · Pilates'}</h3><button class="btn btn-ghost icon-btn" data-close-modal>${icon('close')}</button></div><div class="modal-body">
+  ${pfSec('Cabeçalho',
+    `<div class="field"><label>Aluno</label><select id="pe-student" ${ev.id?'disabled':''}><option value="">Escolha o aluno…</option>${students.map(s=>`<option value="${s.id}" ${s.id===(ev.studentId||studentId)?'selected':''}>${escapeHtml(s.name)}</option>`).join('')}</select></div>`
+    +pfRow(pfSel(o,'stage','Tipo',[['inicial','Avaliação inicial'],['reavaliacao','Reavaliação']]),pfText(o,'date','Data da avaliação','','date'))
+    +pfRow(pfText(o,'prontuario','Nº do prontuário'),pfText(o,'profissional','Profissional responsável'))
+    +pfText(o,'crefito','CREFITO'),true)}
+  ${pfSec('1. Identificação do aluno',
+    pfText(o,'ident.nome','Nome completo')+pfRow(pfText(o,'ident.nasc','Data de nascimento','','date'),pfSel(o,'ident.genero','Gênero',['Feminino','Masculino','Outro']))
+    +pfRow(pfText(o,'ident.cpf','CPF'),pfText(o,'ident.estadoCivil','Estado civil'))+pfRow(pfText(o,'ident.profissao','Profissão'),pfText(o,'ident.tel','Telefone / WhatsApp'))
+    +pfChecks(o,'ident.postura','Postura no trabalho',['Sentado','Em pé','Misto','Esforço físico'])+pfText(o,'ident.email','E-mail','','email')
+    +pfRow(pfText(o,'ident.emNome','Contato de emergência — nome'),pfText(o,'ident.emPar','Parentesco'))+pfText(o,'ident.emTel','Contato de emergência — telefone')
+    +pfText(o,'ident.endereco','Endereço completo')+pfText(o,'ident.conheceu','Como nos conheceu')
+    +pfRadio(o,'ident.encam','Encaminhamento médico',[['nao','Não'],['sim','Sim']])+pfRow(pfText(o,'ident.medico','Médico'),pfText(o,'ident.crm','CRM / CID-10')))}
+  ${pfSec('2. Anamnese e histórico de saúde',
+    pfArea(o,'anam.queixa','Queixa principal (nas palavras do aluno)')+pfChecks(o,'anam.obj','Objetivo principal com o Pilates',PIL_OBJ)+pfText(o,'anam.objOutro','Outro objetivo')
+    +pfText(o,'anam.dorLocal','Dor atual — localização, início e duração')+pfRadio(o,'anam.irrad','Irradiação',[['nao','Não'],['sim','Sim']])+pfText(o,'anam.irradOnde','Irradia para onde')
+    +pfRow(pfText(o,'anam.piora','Fatores de piora'),pfText(o,'anam.melhora','Fatores de melhora'))
+    +pfSel(o,'anam.eva','Intensidade da dor — EVA (0 sem dor · 5 moderada · 10 insuportável)',[0,1,2,3,4,5,6,7,8,9,10].map(String))
+    +'<div class="field"><label>Histórico clínico e comorbidades</label><div style="display:flex;flex-direction:column;gap:8px">'+comorb+'</div></div>'
+    +pfText(o,'anam.gest','Gestação / pós-parto: idade gestacional ou tempo pós-parto')
+    +pfArea(o,'anam.medic','Medicamentos de uso contínuo',null,48)+pfText(o,'anam.alerg','Alergias conhecidas')+pfText(o,'anam.exames','Exames complementares (RM, RX, USG, densitometria)')
+    +pfRow(pfRadio(o,'anam.ativ','Atividade física atual',[['nao','Não'],['sim','Sim']]),pfText(o,'anam.ativQual','Qual / frequência'))
+    +pfRow(pfRadio(o,'anam.pilPrev','Experiência prévia com Pilates',[['nao','Não'],['sim','Sim']]),pfText(o,'anam.pilTempo','Tempo e modalidade'))
+    +pfRadio(o,'anam.sono','Qualidade do sono',['Boa','Regular','Ruim'])+pfRadio(o,'anam.tab','Tabagismo',['Não','Sim'])+pfRadio(o,'anam.estresse','Nível de estresse',['Baixo','Médio','Alto']))}
+  ${pfSec('3. Sinais vitais e antropometria',
+    pfRow(pfText(o,'vit.paS','PA sistólica (mmHg)',null,'number'),pfText(o,'vit.paD','PA diastólica (mmHg)',null,'number'))
+    +pfRow(pfText(o,'vit.fc','FC (bpm)',null,'number'),pfText(o,'vit.spo2','SpO2 (%)',null,'number'))
+    +pfRow(pfText(o,'vit.peso','Peso (kg)',null,'number'),pfText(o,'vit.altura','Altura (m)',null,'number'))+'<div class="muted" id="pe-imc" style="font-size:12.5px"></div>')}
+  ${pfSec('4. Avaliação postural (inspeção estática)',post+pfText(o,'post.geral','Inspeção geral: cicatrizes, edemas, trofismo, discrepância de membros')
+    +pfRadio(o,'post.foto','Registro fotográfico postural',['Não realizado','Realizado'])+photoSectionHtml(photos).replace('Fotos da avaliação','Fotos posturais (câmera do celular ou galeria)'))}
+  ${pfSec('5. Avaliação funcional e específica de Pilates',
+    pfChecks(o,'func.resp','Padrão respiratório (avaliação dinâmica torácica/diafragmática)',['Diafragmático','Misto','Apical/Acessório','Bloqueios'])
+    +pfChecks(o,'func.core','Ativação do core / powerhouse (transverso e assoalho pélvico)',['Eficiente','Deficitário','Dissociação ausente'])
+    +pfChecks(o,'func.lombo','Estabilidade lombopélvica (decúbito dorsal / Dead Bug)',['Mantém neutra','Perda de contato lombar','Compensação'])
+    +pfRow(pfText(o,'func.flex','Mobilidade de coluna — flexão'),pfText(o,'func.ext','Extensão'))+pfText(o,'func.rig','Rigidez / dor')
+    +pfRow(pfText(o,'func.dedo','Dedo-chão (cm)',null,'number'),pfChecks(o,'func.encurt','Encurtamento',['Isquiotibiais','Iliopsoas']))
+    +pfChecks(o,'func.escap','Cintura escapular e MMSS',['Amplitude preservada','Ritmo escapular alterado'])+pfText(o,'func.escapObs','Ritmo escapular alterado — detalhe')
+    +pfRow(pfSel(o,'func.fMMSS','Força MMSS (0-5)',['0','1','2','3','4','5']),pfSel(o,'func.fMMII','Força MMII (0-5)',['0','1','2','3','4','5']),pfSel(o,'func.fTronco','Força tronco (0-5)',['0','1','2','3','4','5']))
+    +pfRow(pfText(o,'func.eqD','Apoio unipodal direito (s)',null,'number'),pfText(o,'func.eqE','Apoio unipodal esquerdo (s)',null,'number'))
+    +pfArea(o,'func.orto','Testes ortopédicos / neurológicos (quando indicados)',null,48))}
+  ${pfSec('6. Diagnóstico cinesiológico-funcional e alertas',
+    pfArea(o,'diag.dx','Diagnóstico cinesiológico-funcional')+'<div class="pf-warn"><h4>Quadro de atenção — contraindicações, restrições e cuidados</h4>'
+    +pfArea(o,'diag.contra','Movimentos contraindicados / posições a evitar',null,48)+pfArea(o,'diag.restr','Restrições de carga, amplitude ou descarga de peso',null,48)
+    +'<div class="muted" style="font-size:12px">Em caso de dor aguda, vertigem ou descompensação hemodinâmica, interromper de imediato o exercício.</div></div>')}
+  ${pfSec('7. Plano terapêutico e prescrição inicial',
+    pfText(o,'plano.curto','Objetivos de curto prazo (4 a 6 semanas)')+pfText(o,'plano.medio','Objetivos de médio / longo prazo (12 semanas+)')
+    +pfRadio(o,'plano.freq','Frequência recomendada',['1x/semana','2x/semana','3x/semana','4x/semana','5x/semana','Outra'])
+    +pfRow(pfRadio(o,'plano.fmt','Formato do atendimento',['Individual','Dupla','Grupo']),pfText(o,'plano.max','Grupo — máx. de alunos',null,'number'),pfText(o,'plano.dur','Duração (min)',null,'number'))
+    +pfRow(pfText(o,'plano.reavSess','Reavaliação prevista em (sessões)',null,'number'),pfText(o,'plano.reavDias','ou após (dias)',null,'number'))
+    +pfChecks(o,'plano.apar','Aparelhos previstos na fase inicial',PIL_APAR)+pfArea(o,'plano.dir','Diretrizes para as primeiras sessões e orientações domiciliares'))}
+  ${pfSec('8. Termo de consentimento e LGPD',
+    '<div class="muted" style="font-size:12.5px;line-height:1.5">As informações prestadas são verdadeiras. O prontuário (Resolução COFFITO nº 414/2012) é de guarda obrigatória por no mínimo 5 anos. Os dados pessoais e de saúde são tratados exclusivamente para avaliação, planejamento e segurança do atendimento (LGPD — Lei nº 13.709/2018), sem compartilhamento comercial com terceiros.</div>'
+    +pfChecks(o,'termo.ok','',['Aluno declarou ciência e concordância com o termo e com a guarda do prontuário'])
+    +pfRadio(o,'termo.foto','Autorização de registro fotográfico/vídeo para acompanhamento interno',['Autorizo','Não autorizo'])
+    +pfText(o,'termo.local','Local e data da assinatura')+'<div class="muted" style="font-size:12px">As assinaturas (aluno e profissional) saem como linhas no PDF para assinar no papel.</div>')}
+  <p class="err" id="pe-err"></p></div>
+  <div class="modal-foot">${ev.id?'<button class="btn btn-danger" id="pe-del" style="margin-right:auto">Excluir</button>':''}<button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="pe-save">Salvar</button></div>`;
+  openModal(html,function(m){
+    wirePhotoSection(m,photos);
+    const q=s=>m.querySelector(s);
+    const imc=()=>{ const p=pilNum(q('[data-k="vit.peso"]').value), a=pilNum(q('[data-k="vit.altura"]').value); q('#pe-imc').textContent=(p>0&&a>0)?'IMC calculado: '+(p/(a*a)).toFixed(1)+' kg/m²':''; };
+    ['vit.peso','vit.altura'].forEach(k=>q('[data-k="'+k+'"]').addEventListener('input',imc)); imc();
+    if(!ev.id) q('#pe-student').addEventListener('change',e=>{ const s=pilStudent(e.target.value); if(!s) return; const c=s.clientId?d.clients.find(x=>x.id===s.clientId):null;
+      const set=(k,v)=>{ const el=q('[data-k="'+k+'"]'); if(el&&v&&!el.value) el.value=v; };
+      set('ident.nome',s.name); set('ident.nasc',s.birth); set('ident.tel',s.phone); if(c){ set('ident.cpf',c.cpf); set('ident.email',c.email); } });
+    if(ev.id) q('#pe-del').addEventListener('click',async()=>{ if(confirm('Excluir esta avaliação?')){ await Store.remove('pilatesEvaluations',ev.id); closeModal(); showToast('Avaliação excluída.'); } });
+    q('#pe-save').addEventListener('click',async()=>{
+      const sid=ev.id?ev.studentId:q('#pe-student').value; const s=pilStudent(sid);
+      const obj=pfCollect(m);
+      if(!s){ q('#pe-err').textContent='Escolha o aluno.'; return; }
+      if(!obj.date){ q('#pe-err').textContent='Informe a data da avaliação.'; return; }
+      const peso=pilNum(pfGet(obj,'vit.peso')), alt=pilNum(pfGet(obj,'vit.altura'));
+      obj.studentId=sid; obj.studentName=s.name; obj.photos=photos.slice();
+      obj.imc=(peso>0&&alt>0)?Math.round(peso/(alt*alt)*10)/10:null;
+      if(photos.reduce((t,p)=>t+p.length,0)>700000){ q('#pe-err').textContent='As fotos passaram do limite de tamanho. Remova alguma.'; return; }
+      pilSaveProf(obj.profissional,obj.crefito);
+      try{ if(ev.id) await Store.update('pilatesEvaluations',ev.id,obj); else await Store.add('pilatesEvaluations',obj); closeModal(); showToast('Avaliação salva.'); if(after) after(sid); }
+      catch(e){ q('#pe-err').textContent='Não foi possível salvar: '+(e.code||e.message); }
+    });
+  },{wide:true});
+}
+
+/* ---------- Ficha de evolução por aula ---------- */
+function pilAttention(studentId){
+  const evs=pilD().pilatesEvaluations.filter(e=>e.studentId===studentId).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const e=evs[0]; if(!e) return null;
+  const cond=PIL_COMORB.map((n,i)=>({n,v:pfv(e,'anam.como.'+i+'.v'),o:pfv(e,'anam.como.'+i+'.o')})).filter(x=>x.v==='sim').map(x=>x.n+(x.o?' ('+x.o+')':''));
+  return {ev:e,cond,contra:pfv(e,'diag.contra'),restr:pfv(e,'diag.restr'),dx:pfv(e,'diag.dx')};
+}
+function pilAttentionHtml(a){
+  if(!a) return '';
+  const has=a.cond.length||a.contra||a.restr;
+  if(!has) return '';
+  return '<div class="pf-warn"><h4>Quadro de atenção clínica imediata — consultar antes do atendimento</h4>'
+   +(a.cond.length?'<div><strong>Condições relevantes:</strong> '+escapeHtml(a.cond.join('; '))+'</div>':'')
+   +(a.contra?'<div style="margin-top:4px"><strong>Evitar (movimentos/posições):</strong> '+escapeHtml(a.contra)+'</div>':'')
+   +(a.restr?'<div style="margin-top:4px"><strong>Restrições de carga/amplitude:</strong> '+escapeHtml(a.restr)+'</div>':'')
+   +'<div class="muted" style="font-size:11.5px;margin-top:6px">Conforme avaliação de '+fmtDate(a.ev.date)+'</div></div>';
+}
+function pilEvolForm(sv,studentId,after){
+  sv=sv||{}; const d=pilD(); const prof=pilProf(); const photos=(sv.photos||[]).slice();
+  const sid0=sv.studentId||studentId; const now=new Date();
+  const o=sv.id?sv:{date:todayISO(),time:String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'),presenca:'presenca',profissional:prof.n||'',crefito:prof.c||''};
+  const students=d.pilatesStudents.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','pt-BR'));
+  const eva=[0,1,2,3,4,5,6,7,8,9,10].map(String);
+  openModal(`<div class="modal-head"><h3>${sv.id?'Editar sessão':'Nova sessão · evolução'}</h3><button class="btn btn-ghost icon-btn" data-close-modal>${icon('close')}</button></div><div class="modal-body">
+    <div class="field"><label>Aluno</label><select id="ps-stu" ${sv.id?'disabled':''}><option value="">Escolha o aluno…</option>${students.map(s=>`<option value="${s.id}" ${s.id===sid0?'selected':''}>${escapeHtml(s.name)}</option>`).join('')}</select></div>
+    <div id="ps-attn"></div>
+    ${pfRow(pfText(o,'date','Data','','date'),pfText(o,'time','Hora','','time'))}
+    ${pfRadio(o,'presenca','Frequência',Object.keys(PIL_PRES).map(k=>[k,PIL_PRES[k]]))}
+    ${pfRow(pfSel(o,'evaPre','EVA antes (0-10)',eva),pfSel(o,'evaPost','EVA depois (0-10)',eva))}
+    ${pfArea(o,'estado','Estado inicial / queixa do dia',null,52)}
+    ${pfChecks(o,'aparelhos','Aparelhos utilizados',PIL_EQUIP.map(x=>x))}
+    <div class="muted" style="font-size:11.5px;margin-top:-6px">REF = Reformer · CAD = Cadillac · CHR = Wunda Chair · BAR = Ladder Barrel · MAT = Solo · AC = Acessórios</div>
+    ${pfArea(o,'conduta','Conduta aplicada (aparelhos, molas, repetições)','Ex.: MAT: mobilidade pélvica (2x8). REF: footwork (2V+1A, 3x10)…',84)}
+    ${pfRadio(o,'fmd','Resposta de carga',[['F','Fácil (progredir)'],['M','Moderado (manter)'],['D','Difícil (adaptar/regredir)']])}
+    ${pfArea(o,'resposta','Resposta terapêutica / ocorrências',null,52)}
+    ${pfArea(o,'proxima','Planejamento / progressão da próxima sessão',null,52)}
+    ${pfSel(o,'decisao','Decisão clínica do ciclo (opcional)',PIL_DECISAO)}
+    ${pfRow(pfText(o,'profissional','Fisioterapeuta / responsável'),pfText(o,'crefito','CREFITO'))}
+    ${photoSectionHtml(photos).replace('Fotos da avaliação','Fotos da sessão (opcional)')}
+    <p class="err" id="ps-err"></p></div>
+    <div class="modal-foot">${sv.id?'<button class="btn btn-danger" id="ps-del" style="margin-right:auto">Excluir</button>':''}<button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="ps-save">Salvar</button></div>`,
+  function(m){
+    wirePhotoSection(m,photos); const q=s=>m.querySelector(s);
+    const attn=()=>{ q('#ps-attn').innerHTML=pilAttentionHtml(pilAttention(q('#ps-stu').value)); };
+    q('#ps-stu').addEventListener('change',attn); attn();
+    if(sv.id) q('#ps-del').addEventListener('click',async()=>{ if(confirm('Excluir esta sessão?')){ await Store.remove('pilatesEvolutions',sv.id); closeModal(); showToast('Sessão excluída.'); } });
+    q('#ps-save').addEventListener('click',async()=>{
+      const sid=sv.id?sv.studentId:q('#ps-stu').value; const s=pilStudent(sid); const obj=pfCollect(m);
+      if(!s){ q('#ps-err').textContent='Escolha o aluno.'; return; }
+      if(!obj.date){ q('#ps-err').textContent='Informe a data.'; return; }
+      obj.studentId=sid; obj.studentName=s.name; obj.photos=photos.slice();
+      obj.evaPre=obj.evaPre===''?null:Number(obj.evaPre); obj.evaPost=obj.evaPost===''?null:Number(obj.evaPost);
+      if(photos.reduce((t,p)=>t+p.length,0)>700000){ q('#ps-err').textContent='As fotos passaram do limite de tamanho. Remova alguma.'; return; }
+      pilSaveProf(obj.profissional,obj.crefito);
+      try{ if(sv.id) await Store.update('pilatesEvolutions',sv.id,obj); else await Store.add('pilatesEvolutions',obj); closeModal(); showToast('Sessão salva.'); if(after) after(sid); }
+      catch(e){ q('#ps-err').textContent='Não foi possível salvar: '+(e.code||e.message); }
+    });
+  },{wide:true});
+}
+
+/* ---------- frequência unificada (aulas registradas + sessões avulsas) ---------- */
+const PIL_FALTA=['prevista','falta_just','falta_sem'];
+const PIL_ATT_LBL={presenca:'Presente',reposicao:'Reposição',prevista:'Ausência prevista',falta_just:'Falta justificada',falta_sem:'Falta sem aviso'};
+function pilAttRecords(){
+  const d=pilD(), out=[];
+  (d.pilatesLessons||[]).forEach(l=>Object.keys(l.att||{}).forEach(sid=>{ const a=l.att[sid]||{}; if(a.s) out.push({sid,name:a.n||'',date:l.date,status:a.s,classId:l.classId,lessonId:l.id}); }));
+  (d.pilatesEvolutions||[]).filter(e=>!e.aulaKey&&e.presenca).forEach(e=>out.push({sid:e.studentId,name:e.studentName||'',date:e.date,status:e.presenca==='falta_sem'?'falta_sem':e.presenca==='falta_just'?'falta_just':e.presenca,classId:e.classId||'',evoId:e.id}));
+  return out;
+}
+function pilPendingMakeups(sid){
+  const d=pilD(); const used=new Set((d.pilatesMakeups||[]).filter(m=>m.status!=='cancelada'&&m.studentId===sid).map(m=>(m.missDate||'')+'|'+(m.missClassId||'')));
+  return pilAttRecords().filter(a=>a.sid===sid&&(a.status==='prevista'||a.status==='falta_just')&&!used.has(a.date+'|'+(a.classId||''))).sort((a,b)=>b.date.localeCompare(a.date));
+}
+const pilIsPres=s=>s==='presenca'||s==='reposicao';
+
+/* ---------- gráficos (SVG na tela, canvas para o PDF) ---------- */
+const PC={accent:'#E85C0D',blue:'#2F6FE0',good:'#3E8A5C',bad:'#B14B3E',warn:'#B8842E',muted:'#867B71',ink:'#181512'};
+function pilSvgLines(xs,series,o){
+  o=o||{}; const W=640,H=o.h||190,pl=34,pr=14,pt=12,pb=26;
+  const all=[].concat(...series.map(s=>s.vals)).filter(v=>v!=null);
+  if(!all.length||xs.length<1) return '<div class="muted" style="font-size:12.5px;padding:10px 0">Sem dados suficientes.</div>';
+  let mn=o.min!=null?o.min:Math.min(...all), mx=o.max!=null?o.max:Math.max(...all); if(mn===mx){mn-=1;mx+=1;}
+  if(o.min==null){ const r=mx-mn; mn-=r*.1; mx+=r*.1; }
+  const iw=W-pl-pr, ih=H-pt-pb, X=i=>pl+(xs.length===1?iw/2:i/(xs.length-1)*iw), Y=v=>pt+ih-(v-mn)/(mx-mn)*ih;
+  let g='';
+  for(let t=0;t<=3;t++){ const yy=pt+ih*t/3, val=mx-(mx-mn)*t/3; g+=`<line x1="${pl}" x2="${W-pr}" y1="${yy}" y2="${yy}" style="stroke:#DEDAD2"/><text x="${pl-6}" y="${yy+3}" text-anchor="end" font-size="9" style="fill:#867B71">${Math.round(val*10)/10}</text>`; }
+  const step=Math.ceil(xs.length/8);
+  xs.forEach((l,i)=>{ if(i%step===0||i===xs.length-1) g+=`<text x="${X(i)}" y="${H-8}" text-anchor="middle" font-size="9" style="fill:#867B71">${escapeHtml(l)}</text>`; });
+  series.forEach(s=>{
+    let path='',pen=false; s.vals.forEach((v,i)=>{ if(v==null){pen=false;return;} path+=(pen?'L':'M')+X(i)+' '+Y(v)+' '; pen=true; });
+    g+=`<path d="${path}" fill="none" style="stroke:${s.color}" stroke-width="2" stroke-linejoin="round"/>`;
+    s.vals.forEach((v,i)=>{ if(v==null) return; g+=`<circle cx="${X(i)}" cy="${Y(v)}" r="3" style="fill:${s.color}"/>`; if(xs.length<=12) g+=`<text x="${X(i)}" y="${Y(v)-7}" text-anchor="middle" font-size="9" font-weight="700" style="fill:#181512">${v}</text>`; });
+  });
+  const leg=series.length>1?'<div class="flex gap10" style="font-size:11.5px;font-weight:600;margin-bottom:4px;flex-wrap:wrap">'+series.map(s=>`<span class="flex gap8"><span style="width:10px;height:10px;border-radius:3px;background:${s.color};display:inline-block"></span>${escapeHtml(s.name)}</span>`).join('')+'</div>':'';
+  return leg+`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${g}</svg>`;
+}
+function pilPngLines(xs,series,o,W,H){
+  o=o||{}; const c=document.createElement('canvas'), sc=2; c.width=W*sc; c.height=H*sc; const x=c.getContext('2d'); x.scale(sc,sc); x.fillStyle='#fff'; x.fillRect(0,0,W,H);
+  const all=[].concat(...series.map(s=>s.vals)).filter(v=>v!=null); if(!all.length) return null;
+  let mn=o.min!=null?o.min:Math.min(...all), mx=o.max!=null?o.max:Math.max(...all); if(mn===mx){mn-=1;mx+=1;} if(o.min==null){const r=mx-mn;mn-=r*.1;mx+=r*.1;}
+  const pl=34,pr=12,pt=14,pb=24,iw=W-pl-pr,ih=H-pt-pb,X=i=>pl+(xs.length===1?iw/2:i/(xs.length-1)*iw),Y=v=>pt+ih-(v-mn)/(mx-mn)*ih;
+  x.font='9px Helvetica,Arial,sans-serif'; x.strokeStyle='#e5e5e5'; x.lineWidth=1;
+  for(let t=0;t<=3;t++){ const yy=pt+ih*t/3; x.beginPath(); x.moveTo(pl,yy); x.lineTo(W-pr,yy); x.stroke(); x.fillStyle='#8a8a8a'; x.textAlign='right'; x.fillText(String(Math.round((mx-(mx-mn)*t/3)*10)/10),pl-5,yy+3); }
+  const step=Math.ceil(xs.length/8); x.textAlign='center'; x.fillStyle='#8a8a8a'; xs.forEach((l,i)=>{ if(i%step===0||i===xs.length-1) x.fillText(l,X(i),H-8); });
+  series.forEach((s,si)=>{ x.strokeStyle=s.color; x.lineWidth=2; x.lineJoin='round'; x.beginPath(); let pen=false;
+    s.vals.forEach((v,i)=>{ if(v==null){pen=false;return;} if(!pen){x.moveTo(X(i),Y(v));pen=true;} else x.lineTo(X(i),Y(v)); }); x.stroke();
+    s.vals.forEach((v,i)=>{ if(v==null) return; x.fillStyle=s.color; x.beginPath(); x.arc(X(i),Y(v),3,0,7); x.fill(); if(xs.length<=12){ x.fillStyle='#222'; x.font='bold 9px Helvetica,Arial,sans-serif'; x.textAlign='center'; x.fillText(String(v),X(i),Y(v)-7-(si*0)); } }); });
+  return c.toDataURL('image/png');
+}
+/* séries das avaliações (reavaliações) */
+function pilEvalSeries(evs){
+  const xs=evs.map(e=>fmtDateShort(e.date)); const n=(e,k)=>{ const v=pfGet(e,k); return v===''||v==null?null:Number(String(v).replace(',','.')); };
+  const defs=[
+    {t:'Dor — EVA (0-10)',min:0,max:10,s:[['EVA','anam.eva',PC.bad]]},
+    {t:'Força muscular (0-5)',min:0,max:5,s:[['MMSS','func.fMMSS',PC.accent],['MMII','func.fMMII',PC.blue],['Tronco','func.fTronco',PC.good]]},
+    {t:'Equilíbrio unipodal (s)',s:[['Direito','func.eqD',PC.accent],['Esquerdo','func.eqE',PC.blue]]},
+    {t:'Flexibilidade — dedo-chão (cm)',s:[['cm','func.dedo',PC.warn]]},
+    {t:'Peso (kg)',s:[['kg','vit.peso',PC.blue]]},
+    {t:'IMC (kg/m²)',s:[['IMC','imc',PC.good]]}];
+  return defs.map(df=>({t:df.t,min:df.min,max:df.max,xs,series:df.s.map(a=>({name:a[0],color:a[2],vals:evs.map(e=>n(e,a[1]))}))}))
+    .filter(c=>c.series.some(s=>s.vals.filter(v=>v!=null).length>=2));
+}
+function pilSessSeries(sess){
+  const withEva=sess.filter(s=>s.evaPre!=null||s.evaPost!=null);
+  return {xs:withEva.map(s=>fmtDateShort(s.date)),series:[{name:'EVA antes',color:PC.accent,vals:withEva.map(s=>s.evaPre==null?null:s.evaPre)},{name:'EVA depois',color:PC.blue,vals:withEva.map(s=>s.evaPost==null?null:s.evaPost)}],n:withEva.length};
+}
+function pilAttMonthly(att){
+  const m={}; att.forEach(a=>{ const k=monthKey(a.date); const r=m[k]=m[k]||{p:0,f:0}; if(pilIsPres(a.status)) r.p++; else r.f++; });
+  const ks=Object.keys(m).sort(); return {xs:ks.map(k=>new Date(k+'-02').toLocaleDateString('pt-BR',{month:'short',year:'2-digit'}).replace('.','')),pres:ks.map(k=>m[k].p),falt:ks.map(k=>m[k].f)};
+}
+
+/* ---------- Tela "Fichas": lista de alunos e prontuário por aluno ---------- */
+const pilRecPer={from:'',to:''}, pilRecSort={key:'name',dir:'asc'}, pilSessSort={key:'date',dir:'desc'}, pilEvSort={key:'date',dir:'desc'}, pilAttSort={key:'date',dir:'desc'};
+function pilOpenRecord(sid,tab){ pilRec.sid=sid; pilRec.tab=tab||'evol'; currentView='pil_records'; renderNav(); renderView(); }
+const pilRec={sid:'',tab:'evol'};
+function pilRecords(root,actions){
+  if(!pilRec.sid) return pilRecList(root,actions);
+  return pilRecStudent(root,actions);
+}
+function pilRecList(root,actions){
+  actions.innerHTML='';
+  const d=pilD(); const att=pilAttRecords().filter(a=>(!(pilRecPer.from||pilRecPer.to))||pilInRange(a.date,pilRecPer));
+  pilRecList.q=pilRecList.q||'';
+  const rows=d.pilatesStudents.map(s=>{
+    const ev=d.pilatesEvaluations.filter(e=>e.studentId===s.id).sort((a,b)=>b.date.localeCompare(a.date));
+    const se=d.pilatesEvolutions.filter(e=>e.studentId===s.id).sort((a,b)=>b.date.localeCompare(a.date));
+    const a=att.filter(x=>x.sid===s.id), p=a.filter(x=>pilIsPres(x.status)).length, f=a.length-p;
+    return {s,name:s.name||'',nev:ev.length,lastEv:ev[0]?ev[0].date:'',nse:se.length,lastSe:se[0]?se[0].date:'',faltas:f,pres:p,pct:a.length?Math.round(p/a.length*100):null};
+  }).filter(r=>!pilRecList.q||normalizeSearch(r.name).includes(normalizeSearch(pilRecList.q)));
+  const cols=[
+    {key:'name',label:'Aluno',cls:'cell-strong',val:r=>r.name,html:r=>escapeHtml(r.name)},
+    {key:'nev',label:'Avaliações',val:r=>r.nev,html:r=>r.nev},
+    {key:'lastEv',label:'Última avaliação',val:r=>r.lastEv,html:r=>escapeHtml(r.lastEv?fmtDate(r.lastEv):'—')},
+    {key:'nse',label:'Sessões',val:r=>r.nse,html:r=>r.nse},
+    {key:'lastSe',label:'Última sessão',val:r=>r.lastSe,html:r=>escapeHtml(r.lastSe?fmtDate(r.lastSe):'—')},
+    {key:'pres',label:'Presenças',val:r=>r.pres,html:r=>r.pres},
+    {key:'faltas',label:'Faltas',val:r=>r.faltas,html:r=>r.faltas},
+    {key:'pct',label:'Assiduidade',val:r=>r.pct==null?-1:r.pct,html:r=>r.pct==null?'—':'<span class="badge '+(r.pct>=80?'good':r.pct>=60?'warn':'bad')+'">'+r.pct+'%</span>'},
+    {html:r=>'<button class="btn btn-sm" data-open="'+r.s.id+'">Abrir ficha</button>'}];
+  root.innerHTML=pilPeriodHTML(pilRecPer,'frequência no período')
+    +'<div class="card" style="margin-bottom:14px"><div class="card-body tight" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><input id="rc-q" type="search" placeholder="Buscar aluno" value="'+escapeHtml(pilRecList.q)+'" style="max-width:280px"/><span class="muted" style="font-size:12px">'+rows.length+' aluno(s) · abra a ficha para ver histórico, gráficos, fotos e exportar PDF</span></div></div>'
+    +'<div class="card"><div class="card-body tight" id="rc-table"></div></div>';
+  const paint=()=>{ root.querySelector('#rc-table').innerHTML=rows.length?pilTable(cols,rows,pilRecSort):pilEmpty('Nenhum aluno cadastrado.');
+    bindSortHeaders(root.querySelector('#rc-table'),pilRecSort,paint);
+    root.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',()=>pilOpenRecord(b.dataset.open))); };
+  root.querySelector('#rc-q').addEventListener('input',e=>{ pilRecList.q=e.target.value; renderView(); });
+  pilPeriodBind(root,pilRecPer,()=>renderView()); paint();
+}
+function pilRecStudent(root,actions){
+  const d=pilD(), sid=pilRec.sid, s=pilStudent(sid);
+  if(!s){ pilRec.sid=''; return pilRecList(root,actions); }
+  actions.innerHTML=`<button class="btn" id="rc-back">← Todos os alunos</button> <button class="btn" id="rc-xls">${icon('download')}<span>Excel</span></button> <button class="btn" id="rc-pdf">${icon('download')}<span>PDF do prontuário</span></button>`;
+  actions.querySelector('#rc-back').addEventListener('click',()=>{ pilRec.sid=''; renderView(); });
+  const evsAll=d.pilatesEvaluations.filter(e=>e.studentId===sid).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  const sessAllAsc=d.pilatesEvolutions.filter(e=>e.studentId===sid).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
+  const numOf={}; sessAllAsc.forEach((e,i)=>numOf[e.id]=i+1);
+  const inP=x=>!(pilRecPer.from||pilRecPer.to)||pilInRange(x,pilRecPer);
+  const sess=sessAllAsc.filter(e=>inP(e.date)), att=pilAttRecords().filter(a=>a.sid===sid&&inP(a.date));
+  const pres=att.filter(a=>pilIsPres(a.status)).length, falt=att.length-pres, pct=att.length?Math.round(pres/att.length*100):null;
+  const drops=sess.filter(e=>e.evaPre!=null&&e.evaPost!=null); const avgDrop=drops.length?(drops.reduce((t,e)=>t+(e.evaPre-e.evaPost),0)/drops.length):null;
+  const pend=pilPendingMakeups(sid), plan=pilPlan(s.planId);
+  const tab=pilRec.tab||'evol';
+  const attn=pilAttentionHtml(pilAttention(sid));
+  const kp=(l,v,sub)=>`<div class="kpi"><div class="kpi-label">${l}</div><div class="kpi-value tnum">${v}</div><div class="kpi-delta flat">${sub||''}</div></div>`;
+  let body='';
+  if(tab==='evol'){
+    const cyc=(()=>{ const start=evsAll.length?evsAll[evsAll.length-1].date:(sessAllAsc[0]||{}).date||''; const cs=sessAllAsc.filter(e=>!start||e.date>=start); const lastEv=evsAll[evsAll.length-1];
+      const first=cs.find(e=>e.evaPre!=null), last=[...cs].reverse().find(e=>e.evaPost!=null), dec=[...cs].reverse().find(e=>e.decisao);
+      const ca=pilAttRecords().filter(a=>a.sid===sid&&(!start||a.date>=start)), cp=ca.filter(a=>pilIsPres(a.status)).length;
+      const prevSess=lastEv?pilNum(pfv(lastEv,'plano.reavSess')):0;
+      return `<div class="card" style="margin-bottom:14px"><div class="card-head"><h3>Resumo do ciclo de tratamento</h3><span class="muted" style="font-size:12px">${start?'desde '+fmtDate(start):''}</span></div><div class="card-body" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;font-size:13px">
+        <div><div class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase">Variação de dor (EVA)</div><div style="font-size:18px;font-weight:700">${first?first.evaPre:'—'} → ${last?last.evaPost:'—'}</div></div>
+        <div><div class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase">Presenças / faltas</div><div style="font-size:18px;font-weight:700">${cp} / ${ca.length-cp}</div></div>
+        <div><div class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase">Sessões no ciclo</div><div style="font-size:18px;font-weight:700">${cs.length}${prevSess?' de '+prevSess+' (reavaliação)':''}</div></div>
+        <div><div class="muted" style="font-size:11px;font-weight:700;text-transform:uppercase">Decisão clínica</div><div style="font-size:13px;font-weight:600">${escapeHtml(dec?dec.decisao:'—')}</div></div></div></div>`; })();
+    const ss=pilSessSeries(sess), mo=pilAttMonthly(att);
+    const fmd={F:0,M:0,D:0}; sess.forEach(e=>{ if(fmd[e.fmd]!=null) fmd[e.fmd]++; });
+    const cols=[
+      {key:'n',label:'Nº',val:e=>numOf[e.id]||0,html:e=>numOf[e.id]||''},
+      {key:'date',label:'Data / hora',val:e=>(e.date||'')+(e.time||''),html:e=>escapeHtml(fmtDate(e.date))+'<div class="muted" style="font-size:11.5px">'+escapeHtml(e.time||'')+(e.aulaKey?' · aula':'')+'</div>'},
+      {key:'pres',label:'Freq.',val:e=>e.presenca||'',html:e=>e.presenca?'<span class="badge '+(pilIsPres(e.presenca)?'good':'warn')+'">'+escapeHtml(PIL_ATT_LBL[e.presenca]||PIL_PRES[e.presenca]||e.presenca)+'</span>':'—'},
+      {key:'pre',label:'EVA antes',val:e=>e.evaPre==null?-1:e.evaPre,html:e=>e.evaPre==null?'—':e.evaPre},
+      {key:'cond',label:'Conduta',val:e=>e.conduta||'',html:e=>'<div style="max-width:300px;white-space:normal">'+escapeHtml(e.conduta||e.estado||'—')+'</div>'+(e.aparelhos&&e.aparelhos.length?'<div class="muted" style="font-size:11px">'+escapeHtml(e.aparelhos.join(' · '))+'</div>':'')},
+      {key:'post',label:'EVA depois',val:e=>e.evaPost==null?-1:e.evaPost,html:e=>e.evaPost==null?'—':e.evaPost},
+      {key:'fmd',label:'Carga',val:e=>e.fmd||'',html:e=>e.fmd?'<span class="badge muted">'+e.fmd+'</span>':'—'},
+      {key:'prox',label:'Próxima sessão',val:e=>e.proxima||'',html:e=>'<div style="max-width:220px;white-space:normal">'+escapeHtml(e.proxima||'—')+'</div>'},
+      {key:'resp',label:'Responsável',val:e=>e.profissional||'',html:e=>escapeHtml(e.profissional||'—')+(e.crefito?'<div class="muted" style="font-size:11px">'+escapeHtml(e.crefito)+'</div>':'')},
+      {key:'ph',label:'Fotos',val:e=>(e.photos||[]).length,html:e=>(e.photos||[]).length?'<button class="btn btn-sm btn-ghost" data-ph="'+e.id+'">'+icon('image')+' '+e.photos.length+'</button>':'—'},
+      {html:e=>pilEditBtn(e.id)}];
+    body=cyc
+      +'<div class="grid-2" style="margin-bottom:14px"><div class="card"><div class="card-head"><h3>Evolução da dor por sessão (EVA)</h3><span class="muted" style="font-size:12px">menor é melhor</span></div><div class="card-body">'+(ss.n>=1?pilSvgLines(ss.xs,ss.series,{min:0,max:10}):'<div class="muted" style="font-size:12.5px">Registre EVA antes/depois nas sessões para ver o gráfico.</div>')+'</div></div>'
+      +'<div class="card"><div class="card-head"><h3>Presenças e faltas por mês</h3></div><div class="card-body">'+(mo.xs.length?pilSvgLines(mo.xs,[{name:'Presenças',color:PC.good,vals:mo.pres},{name:'Faltas',color:PC.bad,vals:mo.falt}],{min:0}):'<div class="muted" style="font-size:12.5px">Sem frequência registrada no período.</div>')+'</div></div></div>'
+      +'<div class="card"><div class="card-head" style="flex-wrap:wrap;gap:8px"><h3>Evolução por sessão</h3><span class="muted" style="font-size:12px">Carga: F '+fmd.F+' · M '+fmd.M+' · D '+fmd.D+'</span></div><div class="card-body tight">'+(sess.length?pilTable(cols,sess,pilSessSort):pilEmpty('Nenhuma sessão registrada no período. Use "Nova sessão" ou registre a aula na seção Aulas.'))+'</div></div>';
+  } else if(tab==='aval'){
+    const charts=pilEvalSeries(evsAll);
+    const cols=[
+      {key:'date',label:'Data',cls:'cell-strong',val:e=>e.date||'',html:e=>escapeHtml(fmtDate(e.date))},
+      {key:'stage',label:'Tipo',val:e=>e.stage||'',html:e=>'<span class="badge '+(e.stage==='reavaliacao'?'warn':'good')+'">'+(e.stage==='reavaliacao'?'Reavaliação':'Inicial')+'</span>'},
+      {key:'prof',label:'Profissional',val:e=>e.profissional||'',html:e=>escapeHtml(e.profissional||'—')},
+      {key:'queixa',label:'Queixa principal',val:e=>pfv(e,'anam.queixa'),html:e=>'<div style="max-width:300px;white-space:normal">'+escapeHtml(pfv(e,'anam.queixa')||'—')+'</div>'},
+      {key:'eva',label:'EVA',val:e=>Number(pfv(e,'anam.eva')||-1),html:e=>escapeHtml(pfv(e,'anam.eva')||'—')},
+      {key:'freq',label:'Frequência',val:e=>pfv(e,'plano.freq'),html:e=>escapeHtml(pfv(e,'plano.freq')||'—')},
+      {key:'ph',label:'Fotos',val:e=>(e.photos||[]).length,html:e=>(e.photos||[]).length?'<button class="btn btn-sm btn-ghost" data-ph="'+e.id+'">'+icon('image')+' '+e.photos.length+'</button>':'—'},
+      {html:e=>'<div class="row-actions"><button class="btn btn-sm btn-ghost" data-evpdf="'+e.id+'">PDF</button><button class="btn btn-ghost icon-btn" data-edit="'+e.id+'" title="Editar">'+icon('edit')+'</button></div>'}];
+    body='<div class="card" style="margin-bottom:14px"><div class="card-head"><h3>Evolução nas avaliações</h3><span class="muted" style="font-size:12px">compara avaliação inicial e reavaliações</span></div><div class="card-body">'
+      +(charts.length?'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px">'+charts.map(c=>'<div><div style="font-weight:700;font-size:13px;margin-bottom:4px">'+c.t+'</div>'+pilSvgLines(c.xs,c.series,{min:c.min,max:c.max,h:170})+'</div>').join('')+'</div>':'<div class="muted" style="font-size:12.5px">Os gráficos aparecem a partir da 2ª avaliação (use "Nova avaliação" → tipo Reavaliação).</div>')+'</div></div>'
+      +'<div class="card"><div class="card-head"><h3>Avaliações / entrevistas</h3></div><div class="card-body tight">'+(evsAll.length?pilTable(cols,evsAll,pilEvSort):pilEmpty('Nenhuma avaliação registrada. Use "Nova avaliação".'))+'</div></div>';
+  } else {
+    const mks=d.pilatesMakeups.filter(m=>m.studentId===sid).sort((a,b)=>(b.makeDate||'').localeCompare(a.makeDate||''));
+    const cn=id=>{ const c=d.pilatesClasses.find(x=>x.id===id); return c?PIL_DAYS[pilNum(c.weekday)].slice(0,3)+' '+(c.time||''):''; };
+    const cols=[
+      {key:'date',label:'Data',val:a=>a.date,html:a=>escapeHtml(fmtDate(a.date))},
+      {key:'cls',label:'Turma',val:a=>cn(a.classId),html:a=>escapeHtml(cn(a.classId)||'—')},
+      {key:'st',label:'Situação',val:a=>a.status,html:a=>'<span class="badge '+(pilIsPres(a.status)?'good':'warn')+'">'+escapeHtml(PIL_ATT_LBL[a.status]||a.status)+'</span>'}];
+    body='<div class="grid-2"><div class="card"><div class="card-head"><h3>Frequência</h3><span class="muted" style="font-size:12px">'+att.length+' registro(s)</span></div><div class="card-body tight">'+(att.length?pilTable(cols,att,pilAttSort):pilEmpty('Sem frequência registrada. A frequência vem da seção Aulas.'))+'</div></div>'
+      +'<div class="card"><div class="card-head"><h3>Reposições</h3><button class="btn btn-sm btn-primary" id="rc-newmk">'+icon('plus')+' Nova reposição</button></div><div class="card-body tight">'
+      +(pend.length?'<div class="pf-warn" style="margin:12px"><h4>Faltas com aviso ainda sem reposição: '+pend.length+'</h4><div style="font-size:12.5px">'+pend.slice(0,8).map(a=>escapeHtml(fmtDate(a.date)+' '+cn(a.classId))).join(' · ')+'</div></div>':'')
+      +(mks.length?'<div class="table-wrap"><table><thead><tr><th>Falta em</th><th>Reposição em</th><th>Status</th><th></th></tr></thead><tbody>'+mks.map(m=>'<tr><td>'+escapeHtml(m.missDate?fmtDate(m.missDate):'—')+'</td><td>'+escapeHtml(m.makeDate?fmtDate(m.makeDate):'—')+' <span class="muted">'+escapeHtml(cn(m.makeClassId))+'</span></td><td><span class="badge '+(m.status==='realizada'?'good':m.status==='cancelada'?'muted':'warn')+'">'+escapeHtml(m.status||'agendada')+'</span></td><td>'+pilEditBtn(m.id).replace('data-edit','data-mkedit')+'</td></tr>').join('')+'</tbody></table></div>':pilEmpty('Nenhuma reposição registrada.'))+'</div></div></div>';
+  }
+  root.innerHTML=`<div class="card" style="margin-bottom:14px"><div class="card-body" style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between"><div><div style="font-family:'Bebas Neue',Inter,sans-serif;font-size:26px;letter-spacing:.03em;color:var(--ink)">${escapeHtml(s.name)}</div><div class="muted" style="font-size:12.5px">${escapeHtml(s.phone||'')} ${plan?'· '+escapeHtml(plan.name):''} ${s.birth?'· '+pilAge(s.birth)+' anos':''} ${s.clientId?'· também paciente do Recovery':''}</div></div>
+    <div class="flex gap8" style="flex-wrap:wrap"><button class="btn btn-primary btn-sm" id="rc-newev">${icon('plus')} Nova avaliação</button><button class="btn btn-primary btn-sm" id="rc-newse">${icon('plus')} Nova sessão</button></div></div></div>`
+    +attn+(attn?'<div style="height:14px"></div>':'')
+    +pilPeriodHTML(pilRecPer,'filtra sessões, frequência e gráficos')
+    +`<div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">${kp('Presenças',pres,'no período')}${kp('Faltas',falt,'no período')}${kp('Assiduidade',pct==null?'—':pct+'%','presenças / registros')}${kp('Redução média da dor',avgDrop==null?'—':(avgDrop>0?'−':'+')+Math.abs(avgDrop).toFixed(1),'EVA antes → depois')}${kp('Faltas a repor',pend.length,'com aviso, sem reposição')}</div>`
+    +`<div class="tabs" id="rc-tabs" style="margin-bottom:14px">${[['evol','Evolução por sessão'],['aval','Avaliações'],['freq','Frequência e reposições']].map(t=>`<button class="tab ${tab===t[0]?'active':''}" data-t="${t[0]}">${t[1]}</button>`).join('')}</div>`+body;
+  const reload=()=>renderView();
+  root.querySelectorAll('#rc-tabs .tab').forEach(b=>b.addEventListener('click',()=>{ pilRec.tab=b.dataset.t; renderView(); }));
+  pilPeriodBind(root,pilRecPer,reload);
+  root.querySelector('#rc-newev').addEventListener('click',()=>pilEvalForm(null,sid));
+  root.querySelector('#rc-newse').addEventListener('click',()=>pilEvolForm(null,sid));
+  const nm=root.querySelector('#rc-newmk'); if(nm) nm.addEventListener('click',()=>pilMakeupForm(null,sid));
+  root.querySelectorAll('[data-mkedit]').forEach(b=>b.addEventListener('click',()=>pilMakeupForm(d.pilatesMakeups.find(m=>m.id===b.dataset.mkedit))));
+
+  bindSortHeaders(root,{evol:pilSessSort,aval:pilEvSort,freq:pilAttSort}[tab],reload);
+  root.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>{ const id=b.dataset.edit; const ev=d.pilatesEvaluations.find(e=>e.id===id), se=d.pilatesEvolutions.find(e=>e.id===id); if(tab==='aval'&&ev) pilEvalForm(ev); else if(se) pilEvolForm(se); }));
+  root.querySelectorAll('[data-ph]').forEach(b=>b.addEventListener('click',()=>{ const r=d.pilatesEvolutions.find(e=>e.id===b.dataset.ph)||d.pilatesEvaluations.find(e=>e.id===b.dataset.ph); if(!r) return;
+    openModal('<div class="modal-head"><h3>Fotos</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body"><div class="photo-grid">'+(r.photos||[]).map(p=>'<div class="photo-thumb"><img src="'+p+'" style="cursor:zoom-in" onclick="window.open(this.src)"/></div>').join('')+'</div></div>'); }));
+  root.querySelectorAll('[data-evpdf]').forEach(b=>b.addEventListener('click',()=>pilPdf(s,{evalId:b.dataset.evpdf})));
+  root.querySelector('#rc-pdf').addEventListener('click',()=>pilPdf(s,{}));
+  root.querySelector('#rc-xls').addEventListener('click',()=>{
+    const rows=sessAllAsc.map(e=>({'Nº':numOf[e.id],'Data':fmtDate(e.date),'Hora':e.time||'','Frequência':PIL_ATT_LBL[e.presenca]||PIL_PRES[e.presenca]||'','EVA antes':e.evaPre==null?'':e.evaPre,'Estado inicial':e.estado||'','Aparelhos':(e.aparelhos||[]).join(' '),'Conduta':e.conduta||'','EVA depois':e.evaPost==null?'':e.evaPost,'Carga':e.fmd||'','Resposta':e.resposta||'','Próxima sessão':e.proxima||'','Responsável':e.profissional||'','CREFITO':e.crefito||''}));
+    const fr=pilAttRecords().filter(a=>a.sid===sid).sort((a,b)=>a.date.localeCompare(b.date)).map(a=>({'Data':fmtDate(a.date),'Situação':PIL_ATT_LBL[a.status]||a.status}));
+    exportToExcel('pilates-'+(s.name||'aluno').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-')+'.xlsx',{'Evolução':rows,'Frequência':fr});
+  });
+}
+
+/* ---------- PDF do prontuário / avaliação (padrão do PDF de avaliações do Recovery) ---------- */
+async function pilPdf(student,opt){
+  opt=opt||{};
+  if(typeof window.jspdf==='undefined'){ showToast('Biblioteca de exportação não carregou. Verifique sua conexão e tente novamente.'); return; }
+  const d=pilD(), sid=student.id, logoDims=await loadLogoDims();
+  const doc=new window.jspdf.jsPDF(); const pw=doc.internal.pageSize.getWidth(), ph=doc.internal.pageSize.getHeight(), mx=14, acc=[232,92,13]; let y=20;
+  const ens=n=>{ if(y+n>ph-16){ doc.addPage(); y=20; } };
+  const sec=t=>{ ens(14); doc.setFontSize(12); doc.setFont(undefined,'bold'); doc.setTextColor(...acc); doc.text(t,mx,y); doc.setDrawColor(...acc); doc.setLineWidth(.4); doc.line(mx,y+2,pw-mx,y+2); doc.setTextColor(0); doc.setFont(undefined,'normal'); y+=9; };
+  const sub=t=>{ ens(8); doc.setFontSize(10.5); doc.setFont(undefined,'bold'); doc.setTextColor(40); doc.text(t,mx,y); doc.setFont(undefined,'normal'); doc.setTextColor(0); y+=6; };
+  const para=(l,t)=>{ if(t==null||t===''||(Array.isArray(t)&&!t.length)) return; if(Array.isArray(t)) t=t.join('; '); ens(10); doc.setFontSize(8.5); doc.setTextColor(120); doc.text(l+':',mx,y); y+=4.2; doc.setFontSize(9); doc.setTextColor(20); doc.splitTextToSize(String(t),pw-2*mx).forEach(x=>{ ens(5); doc.text(x,mx,y); y+=4.4; }); doc.setTextColor(0); y+=2; };
+  const kv=pairs=>{ const cw=(pw-2*mx)/2; let col=0; pairs.forEach(p=>{ if(p[1]==null||p[1]===''||(Array.isArray(p[1])&&!p[1].length)) return; const v=Array.isArray(p[1])?p[1].join(', '):String(p[1]); const xp=mx+col*cw; ens(6); doc.setFontSize(8.5); doc.setTextColor(120); doc.text(p[0]+':',xp,y); doc.setTextColor(20); const ls=doc.splitTextToSize(v,cw-34); doc.text(ls,xp+32,y); if(col===0) col=1; else { col=0; y+=Math.max(5,ls.length*4.2); } }); if(col===1) y+=5; doc.setTextColor(0); y+=2; };
+  const tbl=(head,body)=>{ if(!body.length) return; ens(14); doc.autoTable({startY:y,margin:{left:mx,right:mx},head:[head],body,headStyles:{fillColor:acc,fontSize:8},styles:{fontSize:8,cellPadding:2},theme:'grid'}); y=doc.lastAutoTable.finalY+6; };
+  const photos=(arr)=>{ if(!arr||!arr.length) return; sub('Fotos'); const w=55,gap=5; let px=mx; arr.forEach(p=>{ if(px+w>pw-mx){ px=mx; y+=w+gap; } ens(w+gap); try{ doc.addImage(p,'JPEG',px,y,w,w); }catch(e){} px+=w+gap; }); y+=w+gap+4; };
+  const J=v=>Array.isArray(v)?v.join(', '):(v||'');
+  /* cabeçalho */
+  const hh=10+Math.max(24*(logoDims.h/logoDims.w),14)+6; doc.setFillColor(255,247,240); doc.rect(0,0,pw,hh,'F');
+  const lw=24, lh=lw*(logoDims.h/logoDims.w); try{ doc.addImage(APP_LOGO_PNG,'PNG',mx,8,lw,lh); }catch(e){}
+  doc.setFontSize(15); doc.setFont(undefined,'bold'); doc.setTextColor(...acc); doc.text('Elite Lab Pilates',mx+lw+6,8+lh/2-1); doc.setFont(undefined,'normal'); doc.setFontSize(8.5); doc.setTextColor(120); doc.text('Prontuário · Resolução COFFITO nº 414/2012',mx+lw+6,8+lh/2+5); doc.setTextColor(0); y=hh+8;
+  const evOne=opt.evalId?d.pilatesEvaluations.find(e=>e.id===opt.evalId):null;
+  doc.setFontSize(13); doc.setFont(undefined,'bold'); doc.text(evOne?'Ficha de Avaliação e Entrevista Inicial — Pilates':'Prontuário do Aluno — Pilates',mx,y); y+=6; doc.setFont(undefined,'normal'); doc.setFontSize(9); doc.setTextColor(120); doc.text(student.name+' · gerado em '+fmtDate(todayISO()),mx,y); y+=10; doc.setTextColor(0);
+  const evs=(evOne?[evOne]:d.pilatesEvaluations.filter(e=>e.studentId===sid)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  const sess=evOne?[]:d.pilatesEvolutions.filter(e=>e.studentId===sid).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
+  const plan=pilPlan(student.planId);
+  sec('Dados do aluno'); kv([['Nome',student.name],['Telefone',student.phone],['Nascimento',student.birth?fmtDate(student.birth)+' ('+pilAge(student.birth)+' anos)':''],['Plano',plan?plan.name:''],['Status',student.status==='inativo'?'Inativo':'Ativo']]);
+  const attn=pilAttention(sid);
+  if(attn&&(attn.cond.length||attn.contra||attn.restr)){ sec('Quadro de atenção clínica'); para('Condições relevantes',attn.cond); para('Evitar (movimentos/posições)',attn.contra); para('Restrições de carga/amplitude',attn.restr); }
+  if(!evOne){
+    const att=pilAttRecords().filter(a=>a.sid===sid), pr=att.filter(a=>pilIsPres(a.status)).length;
+    sec('Resumo'); kv([['Avaliações',evs.length],['Sessões registradas',sess.length],['Presenças',pr],['Faltas',att.length-pr],['Assiduidade',att.length?Math.round(pr/att.length*100)+'%':'']]);
+    const ss=pilSessSeries(sess); if(ss.n>=2){ ens(56); sub('Evolução da dor por sessão (EVA)'); const img=pilPngLines(ss.xs,ss.series,{min:0,max:10},500,150); if(img){ const w=pw-2*mx; doc.addImage(img,'PNG',mx,y,w,w*0.3); y+=w*0.3+8; } }
+    pilEvalSeries(evs).forEach(c=>{ ens(56); sub(c.t); const img=pilPngLines(c.xs,c.series,{min:c.min,max:c.max},500,150); if(img){ const w=pw-2*mx; doc.addImage(img,'PNG',mx,y,w,w*0.3); y+=w*0.3+8; } });
+  }
+  evs.forEach((e,idx)=>{
+    if(!evOne||idx>0||y>60){ doc.addPage(); y=20; }
+    sec((evOne?'':(idx+1)+'. ')+(e.stage==='reavaliacao'?'Reavaliação':'Avaliação inicial')+' — '+fmtDate(e.date));
+    kv([['Data',fmtDate(e.date)],['Prontuário nº',e.prontuario],['Profissional',e.profissional],['CREFITO',e.crefito]]);
+    const I=e.ident||{}; sub('1. Identificação');
+    kv([['Nome',I.nome],['Nascimento',I.nasc?fmtDate(I.nasc)+' ('+pilAge(I.nasc)+' anos)':''],['Gênero',I.genero],['CPF',I.cpf],['Estado civil',I.estadoCivil],['Profissão',I.profissao],['Postura no trabalho',I.postura],['Telefone',I.tel],['E-mail',I.email],['Emergência',[I.emNome,I.emPar,I.emTel].filter(Boolean).join(' · ')],['Endereço',I.endereco],['Como nos conheceu',I.conheceu],['Encaminhamento',I.encam==='sim'?'Sim — '+(I.medico||'')+' '+(I.crm||''):I.encam==='nao'?'Não':'']]);
+    const A=e.anam||{}; sub('2. Anamnese e histórico de saúde');
+    para('Queixa principal',A.queixa); para('Objetivo com o Pilates',[].concat(A.obj||[],A.objOutro?['Outro: '+A.objOutro]:[]));
+    para('Dor atual',[A.dorLocal,A.irrad==='sim'?'Irradia para: '+(A.irradOnde||''):'',A.piora?'Piora: '+A.piora:'',A.melhora?'Melhora: '+A.melhora:'',A.eva!==''&&A.eva!=null?'EVA '+A.eva+'/10':''].filter(Boolean).join(' · '));
+    tbl(['Condição clínica','Resp.','Observações / ano'],PIL_COMORB.map((n,i)=>{ const c=(A.como||{})[i]||{}; return c.v?[n,c.v==='sim'?'Sim':'Não',c.o||'']:null; }).filter(Boolean));
+    para('Gestação / pós-parto',A.gest); para('Medicamentos',A.medic); para('Alergias',A.alerg); para('Exames complementares',A.exames);
+    para('Atividade física',A.ativ==='sim'?'Sim — '+(A.ativQual||''):A.ativ==='nao'?'Não':''); para('Experiência com Pilates',A.pilPrev==='sim'?'Sim — '+(A.pilTempo||''):A.pilPrev==='nao'?'Não':'');
+    para('Sono / tabagismo / estresse',[A.sono&&'Sono: '+A.sono,A.tab&&'Tabagismo: '+A.tab,A.estresse&&'Estresse: '+A.estresse].filter(Boolean).join(' · '));
+    const V=e.vit||{}; if(V.paS||V.fc||V.spo2||V.peso||V.altura){ sub('3. Sinais vitais e antropometria'); kv([['PA',V.paS?V.paS+'/'+(V.paD||'')+' mmHg':''],['FC',V.fc?V.fc+' bpm':''],['SpO2',V.spo2?V.spo2+' %':''],['Peso',V.peso?V.peso+' kg':''],['Altura',V.altura?V.altura+' m':''],['IMC',e.imc?e.imc+' kg/m²':'']]); }
+    const P=e.post||{}; sub('4. Avaliação postural'); tbl(['Segmento','Achados','Observações'],PIL_POST.map((s,i)=>{ const r=P['s'+i]||{}; return (r.a&&r.a.length)||r.o?[s[0],J(r.a),r.o||'']:null; }).filter(Boolean)); para('Inspeção geral',P.geral); para('Registro fotográfico',P.foto);
+    const F=e.func||{}; sub('5. Avaliação funcional (Pilates)');
+    tbl(['Domínio','Resultado'],[['Padrão respiratório',J(F.resp)],['Ativação do core',J(F.core)],['Estabilidade lombopélvica',J(F.lombo)],['Mobilidade de coluna',[F.flex&&'Flexão: '+F.flex,F.ext&&'Extensão: '+F.ext,F.rig&&'Rigidez/dor: '+F.rig].filter(Boolean).join(' · ')],['Flexibilidade posterior',[F.dedo&&'Dedo-chão: '+F.dedo+' cm',J(F.encurt)&&'Encurtamento: '+J(F.encurt)].filter(Boolean).join(' · ')],['Cintura escapular / MMSS',[J(F.escap),F.escapObs].filter(Boolean).join(' · ')],['Força (0-5)',[F.fMMSS&&'MMSS '+F.fMMSS,F.fMMII&&'MMII '+F.fMMII,F.fTronco&&'Tronco '+F.fTronco].filter(Boolean).join(' · ')],['Equilíbrio unipodal',[F.eqD&&'D: '+F.eqD+' s',F.eqE&&'E: '+F.eqE+' s'].filter(Boolean).join(' · ')],['Testes ortopédicos/neurológicos',F.orto]].filter(r=>r[1]));
+    const D=e.diag||{}; sub('6. Diagnóstico e alertas'); para('Diagnóstico cinesiológico-funcional',D.dx); para('Movimentos contraindicados / posições a evitar',D.contra); para('Restrições de carga, amplitude ou descarga de peso',D.restr);
+    const L=e.plano||{}; sub('7. Plano terapêutico'); para('Objetivos de curto prazo',L.curto); para('Objetivos de médio/longo prazo',L.medio); kv([['Frequência',L.freq],['Formato',(L.fmt||'')+(L.fmt==='Grupo'&&L.max?' (máx. '+L.max+')':'')],['Duração',L.dur?L.dur+' min':''],['Reavaliação',[L.reavSess&&L.reavSess+' sessões',L.reavDias&&L.reavDias+' dias'].filter(Boolean).join(' ou ')],['Aparelhos',L.apar]]); para('Diretrizes e orientações domiciliares',L.dir);
+    const T=e.termo||{}; sub('8. Consentimento e LGPD'); kv([['Termo aceito',J(T.ok)?'Sim':'Não registrado'],['Fotos/vídeo',T.foto],['Local e data',T.termo||T.local]]);
+    photos(e.photos);
+    ens(34); y+=14; doc.setDrawColor(120); doc.line(mx,y,mx+80,y); doc.line(pw-mx-80,y,pw-mx,y); doc.setFontSize(8.5); doc.setTextColor(100); doc.text('Assinatura do aluno / responsável legal',mx,y+5); doc.text('Assinatura e carimbo do profissional',pw-mx-80,y+5); doc.setTextColor(0); y+=12;
+  });
+  if(!evOne){
+    if(sess.length){ doc.addPage(); y=20; sec('Prontuário contínuo de evolução');
+      tbl(['Nº / Data','Freq.','EVA antes','Conduta aplicada','EVA depois / resposta','Próxima sessão','Responsável'],sess.map((e,i)=>[(i+1)+'\n'+fmtDate(e.date)+(e.time?'\n'+e.time:''),PIL_ATT_LBL[e.presenca]||PIL_PRES[e.presenca]||'',e.evaPre==null?'':e.evaPre,[e.estado&&'Queixa: '+e.estado,J(e.aparelhos),e.conduta].filter(Boolean).join('\n'),[e.evaPost==null?'':'EVA '+e.evaPost,e.fmd?'Carga '+e.fmd:'',e.resposta].filter(Boolean).join('\n'),e.proxima||'',[e.profissional,e.crefito].filter(Boolean).join('\n')]));
+      sess.filter(e=>(e.photos||[]).length).forEach(e=>{ sub('Fotos da sessão de '+fmtDate(e.date)); photos(e.photos); });
+    }
+    const att=pilAttRecords().filter(a=>a.sid===sid).sort((a,b)=>a.date.localeCompare(b.date));
+    if(att.length){ sec('Frequência e assiduidade'); tbl(['Data','Situação'],att.map(a=>[fmtDate(a.date),PIL_ATT_LBL[a.status]||a.status])); }
+    const mk=d.pilatesMakeups.filter(m=>m.studentId===sid); if(mk.length){ sec('Reposições'); tbl(['Falta em','Reposição em','Status'],mk.map(m=>[m.missDate?fmtDate(m.missDate):'—',m.makeDate?fmtDate(m.makeDate):'—',m.status||''])); }
+  }
+  doc.setFontSize(7.5); doc.setTextColor(120); ens(16); y+=4; doc.splitTextToSize('Registro contemporâneo à assistência, com identificação do profissional (nome e CREFITO). Integra o prontuário fisioterapêutico, com guarda mínima de 5 anos (Art. 9º, Resolução COFFITO nº 414/2012). Dados tratados conforme a LGPD (Lei nº 13.709/2018).',pw-2*mx).forEach(l=>{ doc.text(l,mx,y); y+=3.6; });
+  const n=doc.internal.getNumberOfPages(); for(let p=1;p<=n;p++){ doc.setPage(p); doc.setFontSize(7.5); doc.setTextColor(150); doc.text('Elite Lab Pilates · Página '+p+' de '+n,pw/2,ph-8,{align:'center'}); }
+  const slug=(student.name||'aluno').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,'');
+  doc.save((evOne?'avaliacao-pilates-':'prontuario-pilates-')+slug+'-'+todayISO()+'.pdf'); showToast('PDF gerado');
+}
+
+/* ====================== AULAS (registro pós-aula pela professora) ====================== */
+const pilLsPer={from:'',to:''}, pilLsSort={key:'date',dir:'desc'};
+const pilClassLbl=c=>c?PIL_DAYS[pilNum(c.weekday)].slice(0,3)+' '+(c.time||'')+' · '+(c.name||''):'';
+const pilFindLesson=(cid,date)=>pilD().pilatesLessons.find(l=>l.classId===cid&&l.date===date);
+function pilRoster(cid,date,lesson){
+  const d=pilD(), cm=currentMonthKey(), mk=monthKey(date), map={};
+  if(mk>=cm){ pilActiveStudents().filter(s=>(s.classIds||[]).includes(cid)).forEach(s=>map[s.id]={id:s.id,name:s.name}); }
+  else { (pilMonthRoster(mk).by[cid]||[]).forEach(x=>map[x.id]={id:x.id,name:x.name}); }
+  Object.keys((lesson&&lesson.att)||{}).forEach(sid=>{ if(!map[sid]) map[sid]={id:sid,name:lesson.att[sid].n||(pilStudent(sid)||{}).name||''}; });
+  d.pilatesMakeups.filter(m=>m.makeDate===date&&m.makeClassId===cid&&m.status!=='cancelada').forEach(m=>{ const o=map[m.studentId]||(map[m.studentId]={id:m.studentId,name:m.studentName||(pilStudent(m.studentId)||{}).name||''}); o.mk=m.id; });
+  return Object.values(map).sort((a,b)=>(a.name||'').localeCompare(b.name||'','pt-BR'));
+}
+function pilLessons(root,actions){
+  actions.innerHTML=`<button class="btn btn-primary" id="ls-new">${icon('plus')}<span>Registrar aula</span></button>`;
+  actions.querySelector('#ls-new').addEventListener('click',()=>pilLessonPick());
+  if(!pilLsPer.init){ pilQuick(pilLsPer,'cur'); pilLsPer.init=true; }
+  pilLessons.cls=pilLessons.cls||'all'; pilLessons.q=pilLessons.q||'';
+  const d=pilD(), today=todayISO(), dow=new Date().getDay();
+  const todays=d.pilatesClasses.filter(c=>c.active!==false&&pilNum(c.weekday)===dow).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+  const cards=todays.map(c=>{ const l=pilFindLesson(c.id,today); const n=pilRoster(c.id,today,l).length;
+    return `<div class="card" style="min-width:210px;flex:1"><div class="card-body" style="display:flex;flex-direction:column;gap:6px"><div style="font-weight:700;color:var(--ink)">${escapeHtml(c.time||'')} · ${escapeHtml(c.name||'')}</div><div class="muted" style="font-size:12px">${n} aluno(s) esperado(s)${c.instructor?' · '+escapeHtml(c.instructor):''}</div><div><span class="badge ${l?(l.status==='concluida'?'good':'warn'):'muted'}">${l?(l.status==='concluida'?'Aula registrada':'Em aberto'):'Pendente'}</span></div><button class="btn btn-sm ${l&&l.status==='concluida'?'':'btn-primary'}" data-open="${c.id}">${l?'Abrir':'Registrar aula'}</button></div></div>`; }).join('');
+  const rows=d.pilatesLessons.filter(l=>pilInRange(l.date,pilLsPer)&&(pilLessons.cls==='all'||l.classId===pilLessons.cls)).map(l=>{
+    const a=Object.values(l.att||{}); const pres=a.filter(x=>x.s==='presenca'||x.s==='reposicao').length, sem=a.filter(x=>x.s==='falta_sem').length, com=a.filter(x=>x.s==='falta_just'||x.s==='prevista').length;
+    return {l,date:l.date,cls:pilClassLbl(d.pilatesClasses.find(c=>c.id===l.classId))||l.className||'',pres,sem,com,rep:a.filter(x=>x.s==='reposicao').length,vis:(l.visitors||[]).length,photos:(l.photos||[]).length,rating:Number(l.rating)||0}; })
+    .filter(r=>!pilLessons.q||normalizeSearch([r.l.instructor,r.l.obs,r.l.conteudo,(r.l.visitors||[]).map(v=>v.n).join(' '),Object.values(r.l.att||{}).map(x=>x.n).join(' ')].join(' ')).includes(normalizeSearch(pilLessons.q)));
+  const cols=[
+    {key:'date',label:'Data',cls:'cell-strong',val:r=>r.date+(r.l.time||''),html:r=>escapeHtml(fmtDate(r.date))+'<div class="muted" style="font-size:11.5px">'+escapeHtml(PIL_DAYS[new Date(r.date+'T12:00:00').getDay()])+'</div>'},
+    {key:'cls',label:'Turma',val:r=>r.cls,html:r=>escapeHtml(r.cls)},
+    {key:'ins',label:'Professora',val:r=>r.l.instructor||'',html:r=>escapeHtml(r.l.instructor||'—')},
+    {key:'pres',label:'Presentes',val:r=>r.pres,html:r=>r.pres},
+    {key:'com',label:'Faltas c/ aviso',val:r=>r.com,html:r=>r.com},
+    {key:'sem',label:'Faltas s/ aviso',val:r=>r.sem,html:r=>r.sem?'<span class="badge warn">'+r.sem+'</span>':0},
+    {key:'rep',label:'Reposições',val:r=>r.rep,html:r=>r.rep},
+    {key:'vis',label:'Visitantes',val:r=>r.vis,html:r=>r.vis},
+    {key:'rating',label:'Avaliação',val:r=>r.rating,html:r=>r.rating?'★'.repeat(r.rating)+'<span class="muted">'+'★'.repeat(5-r.rating)+'</span>':'—'},
+    {key:'ph',label:'Fotos',val:r=>r.photos,html:r=>r.photos||'—'},
+    {key:'st',label:'Status',val:r=>r.l.status||'',html:r=>'<span class="badge '+(r.l.status==='concluida'?'good':'warn')+'">'+(r.l.status==='concluida'?'Registrada':'Em aberto')+'</span>'},
+    {html:r=>pilEditBtn(r.l.id)}];
+  root.innerHTML=(todays.length?'<div class="gen-sec" style="margin-top:0">Aulas de hoje</div><div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px">'+cards+'</div>':'')
+    +pilPeriodHTML(pilLsPer,'histórico de aulas')
+    +'<div class="card" style="margin-bottom:14px"><div class="card-body tight" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><select id="ls-cls" style="width:auto"><option value="all">Todas as turmas</option>'+d.pilatesClasses.slice().sort((a,b)=>pilNum(a.weekday)-pilNum(b.weekday)||(a.time||'').localeCompare(b.time||'')).map(c=>'<option value="'+c.id+'" '+(pilLessons.cls===c.id?'selected':'')+'>'+escapeHtml(pilClassLbl(c))+'</option>').join('')+'</select><input id="ls-q" type="search" placeholder="Buscar por professora, aluno, visitante ou observação" value="'+escapeHtml(pilLessons.q)+'" style="max-width:340px"/><span class="muted" style="font-size:12px">'+rows.length+' aula(s)</span></div></div>'
+    +'<div class="card"><div class="card-body tight" id="ls-table"></div></div>';
+  const paint=()=>{ root.querySelector('#ls-table').innerHTML=rows.length?pilTable(cols,rows,pilLsSort):pilEmpty('Nenhuma aula registrada no período. Use "Registrar aula" ou os cartões de hoje.');
+    bindSortHeaders(root.querySelector('#ls-table'),pilLsSort,paint);
+    root.querySelectorAll('#ls-table [data-edit]').forEach(b=>b.addEventListener('click',()=>{ const l=d.pilatesLessons.find(x=>x.id===b.dataset.edit); if(l) pilLessonForm(l.classId,l.date,l); })); };
+  root.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',()=>pilLessonForm(b.dataset.open,today,pilFindLesson(b.dataset.open,today))));
+  root.querySelector('#ls-cls').addEventListener('change',e=>{ pilLessons.cls=e.target.value; renderView(); });
+  root.querySelector('#ls-q').addEventListener('input',e=>{ pilLessons.q=e.target.value; renderView(); });
+  pilPeriodBind(root,pilLsPer,()=>renderView()); paint();
+}
+function pilLessonPick(){
+  const d=pilD(); const cls=d.pilatesClasses.filter(c=>c.active!==false).sort((a,b)=>pilNum(a.weekday)-pilNum(b.weekday)||(a.time||'').localeCompare(b.time||''));
+  openModal(`<div class="modal-head"><h3>Registrar aula</h3><button class="btn btn-ghost icon-btn" data-close-modal>${icon('close')}</button></div><div class="modal-body"><div class="field"><label>Data da aula</label><input id="lp-date" type="date" value="${todayISO()}"/></div><div class="field"><label>Turma</label><select id="lp-cls"></select></div><p class="err" id="lp-err"></p></div><div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="lp-go">Abrir</button></div>`,function(m){
+    const q=s=>m.querySelector(s);
+    const fill=()=>{ const w=new Date(q('#lp-date').value+'T12:00:00').getDay(); const list=cls.filter(c=>pilNum(c.weekday)===w); q('#lp-cls').innerHTML=list.length?list.map(c=>`<option value="${c.id}">${escapeHtml((c.time||'')+' · '+(c.name||''))}</option>`).join(''):'<option value="">Nenhuma turma neste dia da semana</option>'; };
+    q('#lp-date').addEventListener('change',fill); fill();
+    q('#lp-go').addEventListener('click',()=>{ const cid=q('#lp-cls').value, date=q('#lp-date').value; if(!cid||!date){ q('#lp-err').textContent='Escolha uma data com turma.'; return; } pilLessonForm(cid,date,pilFindLesson(cid,date)); });
+  });
+}
+function pilLessonForm(cid,date,lesson){
+  const d=pilD(), c=d.pilatesClasses.find(x=>x.id===cid); if(!c){ showToast('Turma não encontrada.'); return; }
+  const L=lesson||{}; const prof=pilProf(); const photos=(L.photos||[]).slice(); const vis=(L.visitors||[]).map(v=>({...v}));
+  const roster=pilRoster(cid,date,lesson); const att=L.att||{};
+  const evo={}; d.pilatesEvolutions.filter(e=>e.aulaKey===cid+'|'+date).forEach(e=>evo[e.studentId]=e);
+  const opts=[['','Não marcado'],['presenca','Presente'],['prevista','Ausência prevista (avisou)'],['falta_just','Falta justificada'],['falta_sem','Falta sem aviso']];
+  const eva=['','0','1','2','3','4','5','6','7','8','9','10'];
+  const row=r=>{ const a=att[r.id]||{}; const cur=a.s==='reposicao'?'presenca':(a.s||''); const e=evo[r.id]||{}; const attn=pilAttentionHtml(pilAttention(r.id));
+    return `<div style="border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--surface)" data-row="${r.id}"><div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div style="font-weight:700;color:var(--ink)">${escapeHtml(r.name)} ${r.mk?'<span class="badge warn">Reposição</span>':''}</div>
+      <select data-st="${r.id}" style="width:auto;min-width:190px">${opts.map(o=>`<option value="${o[0]}" ${cur===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div>
+      <details style="margin-top:8px"><summary class="muted" style="cursor:pointer;font-size:12.5px">Evolução do aluno nesta aula${(e.evaPre!=null||e.evaPost!=null||e.conduta)?' ✓':''}</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">${attn}
+      <div class="field-row"><div class="field"><label>EVA antes</label><select data-ev="${r.id}.evaPre">${eva.map(v=>`<option ${String(e.evaPre==null?'':e.evaPre)===v?'selected':''}>${v}</option>`).join('')}</select></div><div class="field"><label>EVA depois</label><select data-ev="${r.id}.evaPost">${eva.map(v=>`<option ${String(e.evaPost==null?'':e.evaPost)===v?'selected':''}>${v}</option>`).join('')}</select></div><div class="field"><label>Carga</label><select data-ev="${r.id}.fmd"><option value="">—</option>${Object.keys(PIL_FMD).map(k=>`<option value="${k}" ${e.fmd===k?'selected':''}>${k} · ${PIL_FMD[k]}</option>`).join('')}</select></div></div>
+      <div class="field"><label>Conduta / observação do aluno</label><textarea data-ev="${r.id}.conduta" style="min-height:48px" placeholder="Aparelhos, molas, repetições, resposta, progressão…">${escapeHtml(e.conduta||'')}</textarea></div></div></details></div>`; };
+  const visHtml=()=>vis.map((v,i)=>`<div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:center;margin-bottom:6px"><input data-vi="${i}.n" placeholder="Nome do visitante" value="${escapeHtml(v.n||'')}"/><input data-vi="${i}.t" placeholder="Telefone" value="${escapeHtml(v.t||'')}"/><button type="button" class="btn btn-ghost icon-btn" data-vrm="${i}">${icon('close')}</button><input data-vi="${i}.o" placeholder="Observação (como conheceu, interesse…)" value="${escapeHtml(v.o||'')}" style="grid-column:1/-1"/></div>`).join('')||'<div class="muted" style="font-size:12.5px">Nenhum visitante.</div>';
+  openModal(`<div class="modal-head"><h3>${escapeHtml(pilClassLbl(c))} · ${fmtDate(date)}</h3><button class="btn btn-ghost icon-btn" data-close-modal>${icon('close')}</button></div><div class="modal-body">
+    ${pfSec('Cabeçalho da aula',pfRow(pfText(L,'instructor','Professora / instrutora'),pfText(L,'crefito','CREFITO'))+pfSel(L,'rating','Como foi a aula (1 a 5)',[['1','1 · difícil'],['2','2'],['3','3 · regular'],['4','4'],['5','5 · ótima']]),true)}
+    ${pfSec('Alunos da turma — presença, ausências previstas e evolução',`<div class="flex gap8" style="flex-wrap:wrap"><button type="button" class="btn btn-sm" id="ls-allp">Marcar todos como presentes</button><span class="muted" style="font-size:12px;align-self:center">${roster.length} aluno(s) esperado(s). Marque antes da aula as ausências previstas (aviso prévio) e confirme depois.</span></div><div style="display:flex;flex-direction:column;gap:8px">${roster.length?roster.map(row).join(''):'<div class="muted" style="font-size:12.5px">Nenhum aluno vinculado a esta turma.</div>'}</div>`,true)}
+    ${pfSec('Visitantes',`<div id="ls-vis">${visHtml()}</div><button type="button" class="btn btn-sm" id="ls-addv">${icon('plus')} Adicionar visitante</button>`,vis.length>0)}
+    ${pfSec('Avaliação da turma e observações',pfArea(L,'conteudo','Conteúdo trabalhado / aparelhos','Ex.: foco em mobilidade de coluna; Reformer e Chair…',64)+pfArea(L,'obs','Observações da turma, intercorrências e pontos de atenção',null,72)+photoSectionHtml(photos).replace('Fotos da avaliação','Fotos da aula (câmera do celular ou galeria)'),true)}
+    <p class="err" id="ls-err"></p></div>
+    <div class="modal-foot">${L.id?'<button class="btn btn-danger" id="ls-del" style="margin-right:auto">Excluir</button>':''}<button class="btn" data-close-modal>Cancelar</button><button class="btn" id="ls-draft">Salvar rascunho</button><button class="btn btn-primary" id="ls-save">Concluir aula</button></div>`,
+  function(m){
+    wirePhotoSection(m,photos); const q=s=>m.querySelector(s);
+    const base=()=>{ const o=Object.assign({},L); const f=pfCollect(m); return f; };
+    if(!L.id){ const i=q('[data-k="instructor"]'); if(i&&!i.value) i.value=c.instructor||prof.n||''; const cr=q('[data-k="crefito"]'); if(cr&&!cr.value) cr.value=prof.c||''; }
+    const bindVis=()=>{ q('#ls-vis').innerHTML=visHtml(); q('#ls-vis').querySelectorAll('[data-vi]').forEach(el=>el.addEventListener('input',()=>{ const [i,k]=el.dataset.vi.split('.'); vis[+i][k]=el.value; })); q('#ls-vis').querySelectorAll('[data-vrm]').forEach(b=>b.addEventListener('click',()=>{ vis.splice(+b.dataset.vrm,1); bindVis(); })); };
+    bindVis(); q('#ls-addv').addEventListener('click',()=>{ vis.push({n:'',t:'',o:''}); bindVis(); m.querySelectorAll('details.pf-sec')[2].open=true; });
+    q('#ls-allp').addEventListener('click',()=>m.querySelectorAll('[data-st]').forEach(s=>{ if(!s.value) s.value='presenca'; }));
+    if(L.id) q('#ls-del').addEventListener('click',async()=>{ if(confirm('Excluir o registro desta aula? As evoluções individuais ficam preservadas.')){ await Store.remove('pilatesLessons',L.id); closeModal(); showToast('Aula excluída.'); } });
+    const save=async status=>{
+      const f=pfCollect(m); const newAtt={};
+      for(const r of roster){ const sel=q('[data-st="'+r.id+'"]'); let s=sel?sel.value:''; if(!s) continue; if(s==='presenca'&&r.mk) s='reposicao'; newAtt[r.id]={s,n:r.name}; }
+      const visitors=vis.filter(v=>(v.n||'').trim()||(v.t||'').trim()).map(v=>({n:(v.n||'').trim(),t:(v.t||'').trim(),o:(v.o||'').trim()}));
+      if(photos.reduce((t,p)=>t+p.length,0)>700000){ q('#ls-err').textContent='As fotos passaram do limite de tamanho. Remova alguma.'; return; }
+      const obj={classId:cid,className:c.name||'',date,time:c.time||'',instructor:f.instructor||'',crefito:f.crefito||'',rating:f.rating||'',conteudo:f.conteudo||'',obs:f.obs||'',visitors,photos:photos.slice(),att:newAtt,status};
+      pilSaveProf(obj.instructor,obj.crefito);
+      try{
+        let lid=L.id; if(lid) await Store.update('pilatesLessons',lid,obj); else lid=await Store.add('pilatesLessons',obj);
+        const key=cid+'|'+date;
+        for(const r of roster){
+          const get=k=>{ const el=q('[data-ev="'+r.id+'.'+k+'"]'); return el?el.value.trim():''; };
+          const pre=get('evaPre'), post=get('evaPost'), fmd=get('fmd'), cond=get('conduta'); const a=newAtt[r.id];
+          const ex=evo[r.id]; if(!(pre||post||fmd||cond)&&!ex) continue;
+          const rec={studentId:r.id,studentName:r.name,date,time:c.time||'',aulaKey:key,classId:cid,presenca:a?a.s:'',evaPre:pre===''?null:Number(pre),evaPost:post===''?null:Number(post),fmd,conduta:cond,profissional:obj.instructor,crefito:obj.crefito};
+          if(ex) await Store.update('pilatesEvolutions',ex.id,rec); else await Store.add('pilatesEvolutions',rec);
+        }
+        for(const r of roster){ if(r.mk&&newAtt[r.id]&&newAtt[r.id].s==='reposicao'){ const mk=d.pilatesMakeups.find(x=>x.id===r.mk); if(mk&&mk.status!=='realizada') await Store.update('pilatesMakeups',mk.id,{status:'realizada',doneDate:date}); } }
+        closeModal(); showToast(status==='concluida'?'Aula registrada.':'Rascunho salvo.');
+      }catch(e){ q('#ls-err').textContent='Não foi possível salvar: '+(e.code||e.message); }
+    };
+    q('#ls-save').addEventListener('click',()=>save('concluida')); q('#ls-draft').addEventListener('click',()=>save('aberta'));
+  },{wide:true});
+}
+
+/* ====================== REPOSIÇÕES ====================== */
+const pilMkPer={from:'',to:''}, pilMkSort={key:'make',dir:'desc'};
+function pilMakeups(root,actions){
+  actions.innerHTML=`<button class="btn btn-primary" id="mk-new">${icon('plus')}<span>Nova reposição</span></button>`;
+  actions.querySelector('#mk-new').addEventListener('click',()=>pilMakeupForm());
+  pilMakeups.status=pilMakeups.status||'all'; pilMakeups.q=pilMakeups.q||'';
+  const d=pilD(); const cn=id=>pilClassLbl(d.pilatesClasses.find(c=>c.id===id));
+  const all=d.pilatesMakeups.filter(m=>(!(pilMkPer.from||pilMkPer.to))||pilInRange(m.makeDate||m.missDate,pilMkPer));
+  const rows=all.filter(m=>(pilMakeups.status==='all'||(m.status||'agendada')===pilMakeups.status)&&(!pilMakeups.q||normalizeSearch(m.studentName||'').includes(normalizeSearch(pilMakeups.q))));
+  const pendTot=d.pilatesStudents.reduce((t,s)=>t+pilPendingMakeups(s.id).length,0);
+  const cols=[
+    {key:'name',label:'Aluno',cls:'cell-strong',val:m=>m.studentName||'',html:m=>escapeHtml(m.studentName||'')},
+    {key:'miss',label:'Falta em',val:m=>m.missDate||'',html:m=>escapeHtml(m.missDate?fmtDate(m.missDate):'—')+'<div class="muted" style="font-size:11.5px">'+escapeHtml(cn(m.missClassId))+'</div>'},
+    {key:'make',label:'Reposição em',val:m=>m.makeDate||'',html:m=>escapeHtml(m.makeDate?fmtDate(m.makeDate):'—')+'<div class="muted" style="font-size:11.5px">'+escapeHtml(cn(m.makeClassId))+'</div>'},
+    {key:'st',label:'Status',val:m=>m.status||'agendada',html:m=>'<span class="badge '+(m.status==='realizada'?'good':m.status==='cancelada'?'muted':'warn')+'">'+escapeHtml(m.status||'agendada')+'</span>'},
+    {key:'obs',label:'Observação',val:m=>m.obs||'',html:m=>escapeHtml(m.obs||'—')},
+    {html:m=>pilEditBtn(m.id)}];
+  root.innerHTML=pilPeriodHTML(pilMkPer,'por data da reposição')
+    +`<div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">${pilKpi('Agendadas',all.filter(m=>(m.status||'agendada')==='agendada').length,'no período')}${pilKpi('Realizadas',all.filter(m=>m.status==='realizada').length,'no período')}${pilKpi('Faltas a repor',pendTot,'com aviso, ainda sem reposição')}</div>`
+    +'<div class="card" style="margin-bottom:14px"><div class="card-body tight" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><input id="mk-q" type="search" placeholder="Buscar aluno" value="'+escapeHtml(pilMakeups.q)+'" style="max-width:240px"/>'+pilChips([['all','Todas'],['agendada','Agendadas'],['realizada','Realizadas'],['cancelada','Canceladas']],pilMakeups.status,'sf')+'<span class="muted" style="font-size:12px">'+rows.length+' reposição(ões)</span></div></div>'
+    +'<div class="card"><div class="card-body tight" id="mk-table"></div></div>';
+  const paint=()=>{ root.querySelector('#mk-table').innerHTML=rows.length?pilTable(cols,rows,pilMkSort):pilEmpty('Nenhuma reposição registrada. As faltas com aviso aparecem aqui como "a repor".');
+    bindSortHeaders(root.querySelector('#mk-table'),pilMkSort,paint);
+    root.querySelectorAll('#mk-table [data-edit]').forEach(b=>b.addEventListener('click',()=>pilMakeupForm(d.pilatesMakeups.find(m=>m.id===b.dataset.edit)))); };
+  root.querySelector('#mk-q').addEventListener('input',e=>{ pilMakeups.q=e.target.value; renderView(); });
+  root.querySelectorAll('[data-sf]').forEach(b=>b.addEventListener('click',()=>{ pilMakeups.status=b.dataset.sf; renderView(); }));
+  pilPeriodBind(root,pilMkPer,()=>renderView()); paint();
+}
+function pilMakeupForm(mk,studentId){
+  mk=mk||{}; const d=pilD();
+  const students=d.pilatesStudents.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','pt-BR'));
+  const sid0=mk.studentId||studentId||'';
+  openModal(`<div class="modal-head"><h3>${mk.id?'Editar reposição':'Nova reposição'}</h3><button class="btn btn-ghost icon-btn" data-close-modal>${icon('close')}</button></div><div class="modal-body">
+    <div class="field"><label>Aluno</label><select id="mk-stu" ${mk.id?'disabled':''}><option value="">Escolha o aluno…</option>${students.map(s=>`<option value="${s.id}" ${s.id===sid0?'selected':''}>${escapeHtml(s.name)}</option>`).join('')}</select></div>
+    <div class="field"><label>Falta a repor <span class="hint">(faltas com aviso ainda sem reposição)</span></label><select id="mk-miss"></select></div>
+    <div class="field-row"><div class="field"><label>Data da falta</label><input id="mk-md" type="date" value="${escapeHtml(mk.missDate||'')}"/></div><div class="field"><label>Turma da falta</label><select id="mk-mc"><option value="">—</option>${d.pilatesClasses.map(c=>`<option value="${c.id}" ${c.id===mk.missClassId?'selected':''}>${escapeHtml(pilClassLbl(c))}</option>`).join('')}</select></div></div>
+    <div class="field-row"><div class="field"><label>Data da reposição</label><input id="mk-kd" type="date" value="${escapeHtml(mk.makeDate||'')}"/></div><div class="field"><label>Turma da reposição</label><select id="mk-kc"></select></div></div>
+    <div id="mk-warn"></div>
+    <div class="field-row"><div class="field"><label>Status</label><select id="mk-st">${['agendada','realizada','cancelada'].map(s=>`<option ${((mk.status||'agendada')===s)?'selected':''}>${s}</option>`).join('')}</select></div><div class="field"><label>Observação</label><input id="mk-obs" value="${escapeHtml(mk.obs||'')}"/></div></div>
+    <p class="err" id="mk-err"></p></div>
+    <div class="modal-foot">${mk.id?'<button class="btn btn-danger" id="mk-del" style="margin-right:auto">Excluir</button>':''}<button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="mk-save">Salvar</button></div>`,
+  function(m){
+    const q=s=>m.querySelector(s);
+    const missOpts=()=>{ const sid=q('#mk-stu').value; const pend=sid?pilPendingMakeups(sid):[]; const cur=mk.missDate?[{date:mk.missDate,classId:mk.missClassId||'',status:'falta'}]:[];
+      const list=cur.concat(pend.filter(p=>!(mk.missDate===p.date&&(mk.missClassId||'')===(p.classId||''))));
+      q('#mk-miss').innerHTML='<option value="">Outra / informar data abaixo</option>'+list.map(p=>`<option value="${p.date}|${p.classId||''}" ${(p.date===mk.missDate&&(p.classId||'')===(mk.missClassId||''))?'selected':''}>${escapeHtml(fmtDate(p.date)+' '+pilClassLbl(d.pilatesClasses.find(c=>c.id===p.classId)))}</option>`).join(''); };
+    q('#mk-stu').addEventListener('change',missOpts); missOpts();
+    q('#mk-miss').addEventListener('change',e=>{ const [dt,cid]=e.target.value.split('|'); if(dt){ q('#mk-md').value=dt; q('#mk-mc').value=cid||''; } });
+    const classOpts=()=>{ const dt=q('#mk-kd').value; const w=dt?new Date(dt+'T12:00:00').getDay():null; const cur=mk.makeClassId||'';
+      const list=d.pilatesClasses.filter(c=>c.active!==false&&(w==null||pilNum(c.weekday)===w)); 
+      q('#mk-kc').innerHTML=(dt&&!list.length)?'<option value="">Nenhuma turma neste dia da semana</option>':list.map(c=>{ const n=pilRoster(c.id,dt||todayISO(),null).length+d.pilatesMakeups.filter(x=>x.id!==mk.id&&x.makeDate===dt&&x.makeClassId===c.id&&x.status!=='cancelada'&&!pilRoster(c.id,dt,null).some(r=>r.id===x.studentId)).length; return `<option value="${c.id}" ${c.id===cur?'selected':''}>${escapeHtml((c.time||'')+' · '+(c.name||''))} (${n}/${c.capacity})</option>`; }).join('');
+      warn(); };
+    const warn=()=>{ const cid=q('#mk-kc').value, dt=q('#mk-kd').value; const c=d.pilatesClasses.find(x=>x.id===cid); if(!c||!dt){ q('#mk-warn').innerHTML=''; return; }
+      const sid=q('#mk-stu').value; const already=pilRoster(cid,dt,null); const n=already.length+d.pilatesMakeups.filter(x=>x.id!==mk.id&&x.makeDate===dt&&x.makeClassId===cid&&x.status!=='cancelada'&&!already.some(r=>r.id===x.studentId)).length;
+      q('#mk-warn').innerHTML=n>=pilNum(c.capacity)?`<div class="pf-warn"><h4>Atenção — turma cheia</h4>A turma ${escapeHtml(pilClassLbl(c))} tem capacidade para ${escapeHtml(c.capacity)} aluno(s) e já tem ${n} esperado(s) em ${fmtDate(dt)}. Com esta reposição ficará com ${n+1}. Você pode salvar mesmo assim.</div>`:''; };
+    q('#mk-kd').addEventListener('change',classOpts); q('#mk-kc').addEventListener('change',warn); classOpts();
+    if(mk.id) q('#mk-del').addEventListener('click',async()=>{ if(confirm('Excluir esta reposição?')){ await Store.remove('pilatesMakeups',mk.id); closeModal(); showToast('Reposição excluída.'); } });
+    q('#mk-save').addEventListener('click',async()=>{
+      const sid=mk.id?mk.studentId:q('#mk-stu').value, s=pilStudent(sid);
+      if(!s){ q('#mk-err').textContent='Escolha o aluno.'; return; }
+      if(!q('#mk-kd').value||!q('#mk-kc').value){ q('#mk-err').textContent='Informe a data e a turma da reposição.'; return; }
+      const obj={studentId:sid,studentName:s.name,missDate:q('#mk-md').value,missClassId:q('#mk-mc').value,makeDate:q('#mk-kd').value,makeClassId:q('#mk-kc').value,status:q('#mk-st').value,obs:q('#mk-obs').value.trim()};
+      try{ if(mk.id) await Store.update('pilatesMakeups',mk.id,obj); else await Store.add('pilatesMakeups',obj); closeModal(); showToast('Reposição salva.'); }
+      catch(e){ q('#mk-err').textContent='Não foi possível salvar: '+(e.code||e.message); }
+    });
+  },{wide:true});
+}
+
+/* ====================== AVALIAÇÕES (seção própria do Pilates) ====================== */
+const pilEvPer={from:'',to:''}, pilEvListSort={key:'date',dir:'desc'};
+function pilEvals(root,actions){
+  actions.innerHTML=`<button class="btn" id="ev-xls">${icon('download')}<span>Excel</span></button> <button class="btn btn-primary" id="ev-new">${icon('plus')}<span>Nova avaliação</span></button>`;
+  actions.querySelector('#ev-new').addEventListener('click',()=>pilEvalForm());
+  pilEvals.stage=pilEvals.stage||'all'; pilEvals.q=pilEvals.q||'';
+  const d=pilD();
+  const rows=d.pilatesEvaluations.filter(e=>pilInRange(e.date,pilEvPer)||!(pilEvPer.from||pilEvPer.to))
+    .filter(e=>(pilEvals.stage==='all'||(e.stage||'inicial')===pilEvals.stage)&&(!pilEvals.q||normalizeSearch(e.studentName||'').includes(normalizeSearch(pilEvals.q))));
+  const nIni=d.pilatesEvaluations.filter(e=>(e.stage||'inicial')==='inicial').length, nRe=d.pilatesEvaluations.length-nIni;
+  const semAv=d.pilatesStudents.filter(s=>s.status!=='inativo'&&!d.pilatesEvaluations.some(e=>e.studentId===s.id)).length;
+  const cols=[
+    {key:'date',label:'Data',cls:'cell-strong',val:e=>e.date||'',html:e=>escapeHtml(fmtDate(e.date))},
+    {key:'name',label:'Aluno',val:e=>e.studentName||'',html:e=>escapeHtml(e.studentName||'')},
+    {key:'stage',label:'Tipo',val:e=>e.stage||'inicial',html:e=>'<span class="badge '+(e.stage==='reavaliacao'?'warn':'good')+'">'+(e.stage==='reavaliacao'?'Reavaliação':'Inicial')+'</span>'},
+    {key:'prof',label:'Profissional',val:e=>e.profissional||'',html:e=>escapeHtml(e.profissional||'—')},
+    {key:'queixa',label:'Queixa principal',val:e=>pfv(e,'anam.queixa'),html:e=>'<div style="max-width:280px;white-space:normal">'+escapeHtml(pfv(e,'anam.queixa')||'—')+'</div>'},
+    {key:'eva',label:'EVA',val:e=>Number(pfv(e,'anam.eva')===''?-1:pfv(e,'anam.eva')),html:e=>escapeHtml(pfv(e,'anam.eva')||'—')},
+    {key:'freq',label:'Frequência indicada',val:e=>pfv(e,'plano.freq'),html:e=>escapeHtml(pfv(e,'plano.freq')||'—')},
+    {key:'ph',label:'Fotos',val:e=>(e.photos||[]).length,html:e=>(e.photos||[]).length||'—'},
+    {html:e=>'<div class="row-actions"><button class="btn btn-sm btn-ghost" data-rec="'+e.studentId+'">Ficha</button><button class="btn btn-sm btn-ghost" data-evpdf="'+e.id+'">PDF</button><button class="btn btn-ghost icon-btn" data-edit="'+e.id+'" title="Editar">'+icon('edit')+'</button></div>'}];
+  root.innerHTML=pilPeriodHTML(pilEvPer,'por data da avaliação')
+    +`<div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">${pilKpi('Avaliações iniciais',nIni,'registradas')}${pilKpi('Reavaliações',nRe,'registradas')}${pilKpi('Alunos sem avaliação',semAv,'ativos sem ficha')}</div>`
+    +'<div class="card" style="margin-bottom:14px"><div class="card-body tight" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><input id="ev-q" type="search" placeholder="Buscar aluno" value="'+escapeHtml(pilEvals.q)+'" style="max-width:240px"/>'+pilChips([['all','Todas'],['inicial','Iniciais'],['reavaliacao','Reavaliações']],pilEvals.stage,'sf')+'<span class="muted" style="font-size:12px">'+rows.length+' avaliação(ões)</span></div></div>'
+    +'<div class="card"><div class="card-body tight" id="ev-table"></div></div>';
+  const paint=()=>{ root.querySelector('#ev-table').innerHTML=rows.length?pilTable(cols,rows,pilEvListSort):pilEmpty('Nenhuma avaliação no período. Use "Nova avaliação" para registrar a entrevista inicial de um aluno.');
+    bindSortHeaders(root.querySelector('#ev-table'),pilEvListSort,paint);
+    root.querySelectorAll('#ev-table [data-edit]').forEach(b=>b.addEventListener('click',()=>pilEvalForm(d.pilatesEvaluations.find(e=>e.id===b.dataset.edit))));
+    root.querySelectorAll('#ev-table [data-rec]').forEach(b=>b.addEventListener('click',()=>pilOpenRecord(b.dataset.rec,'aval')));
+    root.querySelectorAll('#ev-table [data-evpdf]').forEach(b=>b.addEventListener('click',()=>{ const e=d.pilatesEvaluations.find(x=>x.id===b.dataset.evpdf); const s=e&&pilStudent(e.studentId); if(s) pilPdf(s,{evalId:e.id}); })); };
+  root.querySelector('#ev-q').addEventListener('input',e=>{ pilEvals.q=e.target.value; renderView(); });
+  root.querySelectorAll('[data-sf]').forEach(b=>b.addEventListener('click',()=>{ pilEvals.stage=b.dataset.sf; renderView(); }));
+  actions.querySelector('#ev-xls').addEventListener('click',()=>exportToExcel('avaliacoes-pilates-'+todayISO()+'.xlsx',{'Avaliações':rows.map(e=>({'Data':fmtDate(e.date),'Aluno':e.studentName||'','Tipo':e.stage==='reavaliacao'?'Reavaliação':'Inicial','Profissional':e.profissional||'','CREFITO':e.crefito||'','Queixa principal':pfv(e,'anam.queixa'),'EVA':pfv(e,'anam.eva'),'Objetivo':[].concat(pfGet(e,'anam.obj')||[]).join('; '),'Diagnóstico':pfv(e,'diag.dx'),'Frequência indicada':pfv(e,'plano.freq'),'Peso (kg)':pfv(e,'vit.peso'),'Altura (m)':pfv(e,'vit.altura'),'IMC':e.imc||''}))}));
+  pilPeriodBind(root,pilEvPer,()=>renderView()); paint();
+}
+
+
+/* ====================== Pilates → Recovery (caminho inverso) ====================== */
+(function(){
+  const _add=Store.add;
+  Store.add=async function(coll,obj){
+    const id=await _add.apply(this,arguments);
+    if(coll==='clients'&&window.__pilLinkStudent){ const sid=window.__pilLinkStudent; window.__pilLinkStudent=null; try{ await Store.update('pilatesStudents',sid,{clientId:id}); showToast('Cliente do Recovery vinculado ao aluno do Pilates.'); }catch(e){ console.warn('vínculo aluno/cliente',e); } }
+    return id;
+  };
+  const _close=closeModal; closeModal=function(){ window.__pilLinkStudent=null; return _close.apply(this,arguments); };
+  const _open=openClientForm;
+  openClientForm=function(existing){
+    window.__pilLinkStudent=null; _open.apply(this,arguments);
+    if(existing) return;
+    try{ Pilates.ensure(); }catch(e){}
+    const body=document.querySelector('#modal-root .modal-body'); if(!body) return;
+    const box=document.createElement('div'); box.className='field';
+    box.innerHTML='<label>Já é aluno do Pilates? <span class="hint">(opcional — traz os dados e vincula as duas fichas)</span></label><div id="pc-chip" style="display:none"></div><input id="pc-search" type="search" autocomplete="off" placeholder="Digite nome e sobrenome do aluno"/><div id="pc-results" style="display:none;border:1px solid var(--border);border-radius:10px;max-height:190px;overflow:auto;background:var(--surface)"></div>';
+    body.insertBefore(box,body.firstChild);
+    const q=s=>box.querySelector(s), nm=s=>normalizeSearch(s.name||'');
+    const paint=()=>{ const sid=window.__pilLinkStudent, s=sid?pilStudent(sid):null; const chip=q('#pc-chip');
+      if(s){ chip.style.display=''; q('#pc-search').style.display='none'; chip.innerHTML='<span class="badge good" style="padding:6px 10px;font-size:12px">Vinculado ao aluno do Pilates: '+escapeHtml(s.name)+' <button type="button" class="btn btn-ghost" id="pc-unlink" style="padding:0 0 0 6px;min-height:0;border:none">'+icon('close')+'</button></span>'; q('#pc-unlink').addEventListener('click',()=>{ window.__pilLinkStudent=null; paint(); }); }
+      else { chip.style.display='none'; q('#pc-search').style.display=''; } };
+    q('#pc-search').addEventListener('input',()=>{
+      const res=q('#pc-results'), words=normalizeSearch(q('#pc-search').value).split(/\s+/).filter(Boolean);
+      if(!words.length){ res.style.display='none'; return; }
+      let hits=pilD().pilatesStudents.filter(s=>!s.clientId&&words.every(w=>nm(s).includes(w)));
+      hits.sort((a,b)=>(a.name||'').localeCompare(b.name||'','pt-BR')); const tot=hits.length; hits=hits.slice(0,30);
+      res.style.display='';
+      res.innerHTML=tot?hits.map(s=>'<button type="button" data-pick="'+s.id+'" class="navlink" style="border-radius:0;border-bottom:1px solid var(--border);display:block"><div style="font-weight:600;color:var(--ink)">'+escapeHtml(s.name)+'</div><div class="muted" style="font-size:11.5px;font-weight:400">'+escapeHtml(s.phone||'sem telefone')+'</div></button>').join(''):'<div class="muted" style="padding:12px;font-size:12.5px">Nenhum aluno do Pilates sem cadastro no Recovery com esse nome.</div>';
+      res.querySelectorAll('[data-pick]').forEach(b=>b.addEventListener('click',()=>{ const s=pilStudent(b.dataset.pick); if(!s) return; window.__pilLinkStudent=s.id;
+        const set=(id,v)=>{ const el=document.querySelector(id); if(el&&v) el.value=v; };
+        set('#f-name',(s.name||'').toUpperCase()); set('#f-phone',s.phone); set('#f-birth',s.birth); res.style.display='none'; q('#pc-search').value=''; paint(); }));
+    });
+  };
+})();
+async function pilCreateRecoveryClient(sid){
+  const s=pilStudent(sid); if(!s) return;
+  if(s.clientId){ showToast('Este aluno já está vinculado a um cliente do Recovery.'); return; }
+  const d=pilD(); const key=normalizeSearch(s.name||'');
+  const same=d.clients.find(c=>normalizeSearch(c.name||'')===key);
+  if(same){ if(confirm('Já existe o cliente "'+same.name+'" no Recovery. Vincular este aluno a ele (sem criar um novo)?')){ await Store.update('pilatesStudents',sid,{clientId:same.id}); showToast('Aluno vinculado ao cliente existente do Recovery.'); } return; }
+  if(!confirm('Criar "'+s.name+'" como cliente do Recovery? Os dados (nome, telefone, nascimento) serão copiados e as duas fichas ficam vinculadas.')) return;
+  try{
+    const id=await Store.add('clients',{name:(s.name||'').toUpperCase(),cpf:'',birthDate:s.birth||'',phone:s.phone||'',email:'',status:'ativo',tier:null,notes:'Criado a partir do cadastro de aluno do Pilates.'});
+    await Store.update('pilatesStudents',sid,{clientId:id});
+    showToast('Cliente criado no Recovery e vinculado. Complete CPF e e-mail em Recovery › Clientes.');
+  }catch(e){ showToast('Não foi possível criar o cliente: '+(e.code||e.message)); }
 }
 
 /* ====================== /PILATES ====================== */
