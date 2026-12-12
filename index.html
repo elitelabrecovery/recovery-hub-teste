@@ -561,7 +561,7 @@
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-k · padrão Recovery no Pilates</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-l · turma lotada só avisa</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -7137,7 +7137,7 @@ function pilStudentForm(st){
     + '<div class="field-row"><div class="field"><label>Plano</label><select id="ps-plan"><option value="">—</option>'+plans.map(p=>'<option value="'+p.id+'" '+(p.id===st.planId?'selected':'')+'>'+escapeHtml(p.name)+' · '+fmtMoney(p.price)+'</option>').join('')+'</select></div><div class="field"><label>Valor combinado <span class="hint">(vazio = valor do plano)</span></label><input id="ps-price" inputmode="decimal" value="'+escapeHtml(st.customPrice||'')+'"/></div></div>'
     + '<div class="field-row"><div class="field"><label>Dia de vencimento</label><input id="ps-due" type="number" min="1" max="28" value="'+escapeHtml(st.dueDay||'10')+'"/></div><div class="field"><label>Status</label><select id="ps-status"><option value="ativo" '+(st.status!=='inativo'?'selected':'')+'>Ativo</option><option value="inativo" '+(st.status==='inativo'?'selected':'')+'>Inativo</option></select></div></div>'
     + '<div class="field"><label>Aulas na semana <span class="hint" id="ps-quota"></span></label>'
-    + (classes.length?'<div id="ps-chosen" style="display:flex;flex-wrap:wrap;gap:6px;min-height:28px"></div><div id="ps-days" style="display:flex;gap:6px;flex-wrap:wrap"></div><div id="ps-times" style="display:flex;flex-direction:column;gap:6px"></div>':'<span class="muted" style="font-size:12px">Crie turmas primeiro no menu Turmas.</span>')+'</div>'
+    + (classes.length?'<div id="ps-chosen" style="display:flex;flex-wrap:wrap;gap:6px;min-height:28px"></div><div id="ps-days" style="display:flex;gap:6px;flex-wrap:wrap"></div><div id="ps-times" style="display:flex;flex-direction:column;gap:6px"></div><div id="ps-capwarn"></div>':'<span class="muted" style="font-size:12px">Crie turmas primeiro no menu Turmas.</span>')+'</div>'
     + '<p class="err" id="ps-err"></p></div><div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="ps-save">Salvar</button></div>',
     function(m){
       const $=q=>m.querySelector(q);
@@ -7185,8 +7185,10 @@ function pilStudentForm(st){
         $('#ps-days').innerHTML=days.map(i=>{ const n=classes.filter(c=>pilNum(c.weekday)===i&&sel.has(c.id)).length; return '<button type="button" data-day="'+i+'" class="btn btn-sm '+(i===dayTab?'btn-primary':'')+'">'+dayShort(i)+(n?' ('+n+')':'')+'</button>'; }).join('');
         $('#ps-days').querySelectorAll('[data-day]').forEach(b=>b.addEventListener('click',()=>{ dayTab=pilNum(b.dataset.day); paintClasses(); }));
         $('#ps-times').innerHTML=classes.filter(c=>pilNum(c.weekday)===dayTab).map(c=>{ const n=occ(c), full=n>=pilNum(c.capacity)&&!sel.has(c.id), on=sel.has(c.id);
-          return '<button type="button" data-cls="'+c.id+'" '+(full?'disabled':'')+' class="btn" style="justify-content:space-between;width:100%;'+(on?'border-color:var(--accent);background:var(--accent-soft);':'')+(full?'opacity:.5;':'')+'"><span><strong>'+escapeHtml(c.time||'')+'</strong> · '+escapeHtml(c.name||'')+'</span><span class="badge '+(full?'warn':'good')+'">'+(on?'✓ ':'')+(full?'lotada':n+'/'+escapeHtml(c.capacity)+' vagas')+'</span></button>'; }).join('');
-        $('#ps-times').querySelectorAll('[data-cls]').forEach(b=>b.addEventListener('click',()=>{ const id=b.dataset.cls; if(sel.has(id)) sel.delete(id); else sel.add(id); paintClasses(); }));
+          return '<button type="button" data-cls="'+c.id+'"  class="btn" style="justify-content:space-between;width:100%;'+(on?'border-color:var(--accent);background:var(--accent-soft);':'')+((full||(on&&n>=pilNum(c.capacity)))?'border-color:var(--warn);background:#FBF1DC;':'')+'"><span><strong>'+escapeHtml(c.time||'')+'</strong> · '+escapeHtml(c.name||'')+'</span><span class="badge '+((full||(on&&n>=pilNum(c.capacity)))?'warn':'good')+'">'+(on?'✓ ':'')+((full||(on&&n>=pilNum(c.capacity)))?'lotada · '+n+'/'+escapeHtml(c.capacity):n+'/'+escapeHtml(c.capacity)+' vagas')+'</span></button>'; }).join('');
+        $('#ps-times').querySelectorAll('[data-cls]').forEach(b=>b.addEventListener('click',()=>{ const id=b.dataset.cls; if(sel.has(id)) sel.delete(id); else { sel.add(id); const cc=cls(id); if(cc&&occ(cc)>=pilNum(cc.capacity)) showToast('Atenção: a turma '+dayShort(pilNum(cc.weekday))+' '+(cc.time||'')+' tem capacidade para '+cc.capacity+' aluno(s) e já está cheia. O aluno foi adicionado mesmo assim.'); } paintClasses(); }));
+        const over=[...sel].map(cls).filter(c=>c&&occ(c)>=pilNum(c.capacity));
+        $('#ps-capwarn').innerHTML=over.length?'<div style="margin-top:8px;padding:10px 12px;border:1px solid var(--warn);background:#FBF1DC;border-radius:10px;font-size:12.5px;color:var(--ink)"><strong style="color:var(--warn)">Atenção — capacidade excedida</strong>'+over.map(c=>'<div style="margin-top:4px">'+dayShort(pilNum(c.weekday))+' '+escapeHtml(c.time||'')+' · '+escapeHtml(c.name||'')+': capacidade de '+escapeHtml(c.capacity)+' aluno(s), com este aluno ficará com '+(occ(c)+1)+'.</div>').join('')+'<div class="muted" style="margin-top:4px">Você pode salvar mesmo assim.</div></div>':'';
         quota();
       }
       paintClasses(); quota();
