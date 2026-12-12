@@ -561,7 +561,7 @@
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-n · planos até 5x</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-o · grade mensal e histórico</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -6663,6 +6663,7 @@ VIEWS.push(
   {id:'pil_plans', label:'Planos', icon:'services', group:'Pilates'},
   {id:'pil_classes', label:'Turmas', icon:'users', group:'Pilates'},
   {id:'pil_grid', label:'Grade semanal', icon:'agenda', group:'Pilates'},
+  {id:'pil_month', label:'Grade mensal', icon:'agenda', group:'Pilates'},
   {id:'pil_payments', label:'Mensalidades', icon:'cash', group:'Pilates'},
   {id:'pil_finance', label:'Financeiro', icon:'finance', group:'Pilates'},
   {id:'pil_ranking', label:'Rankings', icon:'ranking', group:'Pilates'}
@@ -6673,19 +6674,20 @@ Object.assign(VIEW_META,{
   pil_plans:{title:'Planos', sub:'Pilates · de 1 a 5 aulas por semana'},
   pil_classes:{title:'Turmas', sub:'Pilates · dia, horário e vagas'},
   pil_grid:{title:'Grade semanal', sub:'Pilates · frequência por dia e horário'},
+  pil_month:{title:'Grade mensal', sub:'Pilates · mês corrente e histórico'},
   pil_payments:{title:'Mensalidades', sub:'Pilates · cobrança e previsão'},
   pil_finance:{title:'Financeiro', sub:'Pilates · receitas, despesas e saldo'},
   pil_ranking:{title:'Rankings', sub:'Pilates · alunos, turmas e planos'}
 });
 const PIL_RENDER = {
   pil_dashboard:pilDashboard, pil_students:pilStudents, pil_plans:pilPlans,
-  pil_classes:pilClasses, pil_grid:pilGrid, pil_payments:pilPayments, pil_finance:pilFinance, pil_ranking:pilRanking
+  pil_classes:pilClasses, pil_grid:pilGrid, pil_month:pilMonthGrid, pil_payments:pilPayments, pil_finance:pilFinance, pil_ranking:pilRanking
 };
 /* Navegação por unidade: Geral | Recovery | Pilates */
 const UNIT_VIEWS = {
   geral:['dashboard','accounts','documents','users'],
   recovery:['rec_dashboard','agenda','assessments','clients','finance','ranking','services','events'],
-  pilates:['pil_dashboard','pil_students','pil_plans','pil_classes','pil_grid','pil_payments','pil_finance','pil_ranking']
+  pilates:['pil_dashboard','pil_students','pil_plans','pil_classes','pil_grid','pil_month','pil_payments','pil_finance','pil_ranking']
 };
 const UNIT_LABEL = {geral:'Geral', recovery:'Recovery', pilates:'Pilates'};
 VIEWS.push({id:'rec_dashboard', label:'Visão geral', icon:'dashboard'});
@@ -6760,7 +6762,7 @@ async function pilEnsurePayment(student, mk){
   if(pilD().pilatesPayments.some(p=>p.studentId===student.id&&p.month===mk)) return false;
   const amount=pilStudentPrice(student); if(amount<=0) return false;
   const dd=String(Math.min(28,pilNum(student.dueDay)||10)).padStart(2,'0');
-  await Store.add('pilatesPayments',{studentId:student.id,studentName:student.name,month:mk,amount,dueDate:mk+'-'+dd,status:'pendente'});
+  await Store.add('pilatesPayments',{studentId:student.id,studentName:student.name,month:mk,amount,dueDate:mk+'-'+dd,status:'pendente',classIds:(student.classIds||[]).slice(),planId:student.planId||''});
   return true;
 }
 function pilMonthNumbers(mk){
@@ -7219,6 +7221,8 @@ function pilStudentForm(st){
           let id=st.id;
           if(id) await Store.update('pilatesStudents',id,obj); else id=await Store.add('pilatesStudents',obj);
           const gen=await pilEnsurePayment({...obj,id},monthKey(todayISO()));
+          const curPay=pilD().pilatesPayments.find(p=>p.studentId===id&&p.month===monthKey(todayISO()));
+          if(curPay) await Store.update('pilatesPayments',curPay.id,{classIds:obj.classIds.slice(),planId:obj.planId||''});
           closeModal();
           showToast(gen?'Aluno salvo e mensalidade do mês gerada.':(obj.status!=='inativo'&&!obj.planId&&!obj.customPrice?'Aluno salvo, mas sem plano/valor: não entra na previsão.':'Aluno salvo.'));
         }
@@ -7306,6 +7310,78 @@ function pilClassForm(c){
     }); });
 }
 
+/* ---- Grade mensal + histórico (usa o retrato das turmas gravado em cada mensalidade) ---- */
+const pilMg={month:''}, pilMgSort={key:'m',dir:'desc'};
+function pilMonthRoster(mk){
+  const d=pilD(), cm=currentMonthKey(), by={}; let estimated=false, hasData=true;
+  const add=(cid,st)=>{ (by[cid]=by[cid]||[]).push(st); };
+  if(mk>=cm){ pilActiveStudents().forEach(s=>(s.classIds||[]).forEach(cid=>add(cid,{id:s.id,name:s.name}))); }
+  else {
+    const pays=d.pilatesPayments.filter(p=>p.month===mk);
+    hasData=pays.length>0;
+    pays.forEach(p=>{
+      let ids=p.classIds;
+      if(!Array.isArray(ids)){ const s=pilStudent(p.studentId); ids=s?(s.classIds||[]):[]; estimated=true; }
+      ids.forEach(cid=>add(cid,{id:p.studentId,name:p.studentName||(pilStudent(p.studentId)||{}).name||''}));
+    });
+  }
+  return {by,estimated,hasData};
+}
+function pilMonthGrid(root,actions){
+  const cm=currentMonthKey(), mk=pilMg.month||cm; pilMg.month=mk;
+  actions.innerHTML='<button class="btn btn-sm" id="mg-prev" title="Mês anterior">‹</button> <input type="month" id="mg-month" value="'+mk+'" style="width:auto"/> <button class="btn btn-sm" id="mg-next" title="Próximo mês">›</button> <button class="btn btn-sm" id="mg-cur">Mês atual</button>';
+  const go=m=>{ pilMg.month=m||cm; renderView(); };
+  actions.querySelector('#mg-prev').addEventListener('click',()=>go(shiftMonthKey(mk,-1)));
+  actions.querySelector('#mg-next').addEventListener('click',()=>go(shiftMonthKey(mk,1)));
+  actions.querySelector('#mg-cur').addEventListener('click',()=>go(cm));
+  actions.querySelector('#mg-month').addEventListener('change',e=>go(e.target.value));
+  const d=pilD(), today=todayISO(), R=pilMonthRoster(mk);
+  const [y,m]=mk.split('-').map(Number), ndays=new Date(y,m,0).getDate(), lead=(new Date(y,m-1,1).getDay()+6)%7;
+  const classes=d.pilatesClasses.filter(c=>c.active!==false||(R.by[c.id]||[]).length);
+  const cells=[]; for(let i=0;i<lead;i++) cells.push(null);
+  for(let day=1;day<=ndays;day++) cells.push(day);
+  while(cells.length%7) cells.push(null);
+  const mname=new Date(y,m-1,1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+  const chip=(c)=>{ const n=(R.by[c.id]||[]).length, cap=pilNum(c.capacity), over=n>cap, full=n>=cap&&cap>0;
+    return '<div style="font-size:10.5px;line-height:1.25;margin-top:3px;padding:2px 5px;border-radius:6px;background:'+(over?'#FBF1DC':full?'#FBF1DC':'var(--accent-soft)')+';color:var(--ink);border:1px solid '+(over||full?'var(--warn)':'transparent')+';white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><strong>'+escapeHtml(c.time||'')+'</strong> '+n+'/'+cap+'</div>'; };
+  const wd=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
+  let html='<div class="card" style="margin-bottom:16px"><div class="card-head"><h3 style="text-transform:capitalize">'+mname+'</h3><span class="muted" style="font-size:12px">'+(mk<cm?'mês anterior · '+(R.hasData?(R.estimated?'turmas estimadas (sem retrato gravado)':'turmas conforme registrado na mensalidade'):'sem alunos registrados'):mk===cm?'mês atual':'mês futuro')+'</span></div><div class="card-body" style="padding:10px">'
+    +'<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px">'
+    +wd.map(w=>'<div class="muted" style="font-size:11px;font-weight:700;text-align:center;padding:4px 0">'+w+'</div>').join('')
+    +cells.map(day=>{ if(!day) return '<div></div>';
+      const iso=mk+'-'+String(day).padStart(2,'0'), w=new Date(y,m-1,day).getDay();
+      const cs=classes.filter(c=>pilNum(c.weekday)===w).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+      return '<div data-day="'+iso+'" style="min-height:74px;border:1px solid '+(iso===today?'var(--accent)':'var(--border)')+';border-radius:8px;padding:4px;background:var(--surface);cursor:'+(cs.length?'pointer':'default')+';overflow:hidden"><div style="font-size:12px;font-weight:700;color:'+(iso===today?'var(--accent-strong)':'var(--ink-soft)')+'">'+day+'</div>'+cs.map(chip).join('')+'</div>'; }).join('')
+    +'</div><div class="muted" style="font-size:11.5px;margin-top:8px">Cada faixa mostra horário e alunos/vagas da turma. Amarelo = turma cheia ou acima da capacidade. Toque em um dia para ver os alunos.</div></div></div>';
+  /* histórico */
+  const months={}; d.pilatesPayments.forEach(p=>{ if(!p.month) return; const r=months[p.month]=months[p.month]||{m:p.month,n:0,tot:0,paid:0}; r.n++; r.tot+=pilNum(p.amount); if(p.status==='pago') r.paid+=pilNum(p.amount); });
+  const hist=Object.keys(months).map(k=>months[k]);
+  const fm=k=>k.split('-').reverse().join('/');
+  const cols=[
+    {key:'m',label:'Mês',cls:'cell-strong',val:r=>r.m,html:r=>fm(r.m)},
+    {key:'n',label:'Alunos',val:r=>r.n,html:r=>r.n},
+    {key:'tot',label:'Cobrado',cls:'tnum',val:r=>r.tot,html:r=>fmtMoney(r.tot)},
+    {key:'paid',label:'Recebido',cls:'tnum',val:r=>r.paid,html:r=>fmtMoney(r.paid)},
+    {key:'open',label:'Em aberto',cls:'tnum',val:r=>r.tot-r.paid,html:r=>fmtMoney(r.tot-r.paid)},
+    {html:r=>'<button class="btn btn-sm" data-seemonth="'+r.m+'">Ver grade</button>'}];
+  html+='<div class="card"><div class="card-head"><h3>Histórico de meses</h3><span class="muted" style="font-size:12px">'+hist.length+' mês(es) com mensalidades</span></div><div class="card-body tight">'+(hist.length?pilTable(cols,hist,pilMgSort):pilEmpty('O histórico começa a ser formado com as mensalidades de cada mês.'))+'</div></div>';
+  root.innerHTML=html;
+  bindSortHeaders(root,pilMgSort,()=>renderView());
+  root.querySelectorAll('[data-seemonth]').forEach(b=>b.addEventListener('click',()=>{ pilMg.month=b.dataset.seemonth; renderView(); window.scrollTo(0,0); }));
+  root.querySelectorAll('[data-day]').forEach(el=>el.addEventListener('click',()=>{
+    const iso=el.dataset.day, w=new Date(iso+'T12:00:00').getDay();
+    const cs=classes.filter(c=>pilNum(c.weekday)===w).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+    if(!cs.length) return;
+    openModal('<div class="modal-head"><h3>'+fmtDate(iso)+' · '+PIL_DAYS[w]+'</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body">'
+      +cs.map(c=>{ const l=(R.by[c.id]||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','pt-BR')); const over=l.length>pilNum(c.capacity);
+        return '<div style="margin-bottom:12px"><div style="font-weight:700;color:var(--ink)">'+escapeHtml(c.time||'')+' · '+escapeHtml(c.name||'')+' <span class="badge '+(l.length>=pilNum(c.capacity)?'warn':'good')+'">'+l.length+'/'+escapeHtml(c.capacity)+'</span></div>'
+          +(c.instructor?'<div class="muted" style="font-size:12px">Instrutor: '+escapeHtml(c.instructor)+'</div>':'')
+          +(over?'<div style="font-size:12px;color:var(--warn);margin-top:2px">Acima da capacidade</div>':'')
+          +'<div style="margin-top:4px;font-size:13px">'+(l.length?l.map(x=>escapeHtml(x.name)).join(', '):'<span class="muted">Sem alunos</span>')+'</div></div>'; }).join('')
+      +'</div><div class="modal-foot"><button class="btn" data-close-modal>Fechar</button></div>');
+  }));
+}
+
 function pilGrid(root){
   const act=pilActiveStudents();
   const classes=pilD().pilatesClasses.filter(c=>c.active!==false);
@@ -7330,7 +7406,7 @@ function pilPayments(root,actions){
       if(pays.some(p=>p.studentId===s.id)) continue;
       const amount=pilStudentPrice(s); if(amount<=0) continue;
       const dd=String(Math.min(28,pilNum(s.dueDay)||10)).padStart(2,'0');
-      await Store.add('pilatesPayments',{studentId:s.id,studentName:s.name,month:genMk,amount,dueDate:genMk+'-'+dd,status:'pendente'}); n++;
+      await Store.add('pilatesPayments',{studentId:s.id,studentName:s.name,month:genMk,amount,dueDate:genMk+'-'+dd,status:'pendente',classIds:(s.classIds||[]).slice(),planId:s.planId||''}); n++;
     }
     showToast(n?n+' mensalidade(s) gerada(s) para '+genMk.split('-').reverse().join('/')+'.':'Nada a gerar: todos os alunos ativos já têm mensalidade em '+genMk.split('-').reverse().join('/')+'.');
   });
@@ -7368,7 +7444,7 @@ function pilPayments(root,actions){
     bindSortHeaders(root.querySelector('#pay-table'),pilPaySort,paintT);
     root.querySelectorAll('#pay-table [data-pay]').forEach(b=>b.addEventListener('click', async ()=>{
       const id=b.dataset.pay;
-      if(id.indexOf('v_')===0){ const v=virt.find(x=>x.id===id); if(!v) return; await Store.add('pilatesPayments',{studentId:v.studentId,studentName:v.studentName,month:v.month,amount:v.amount,dueDate:v.dueDate,status:'pago',paidAt:today}); }
+      if(id.indexOf('v_')===0){ const v=virt.find(x=>x.id===id); if(!v) return; await Store.add('pilatesPayments',{studentId:v.studentId,studentName:v.studentName,month:v.month,amount:v.amount,dueDate:v.dueDate,status:'pago',paidAt:today,classIds:((pilStudent(v.studentId)||{}).classIds||[]).slice(),planId:(pilStudent(v.studentId)||{}).planId||''}); }
       else Store.update('pilatesPayments',id,{status:'pago',paidAt:today});
     }));
     root.querySelectorAll('#pay-table [data-undo]').forEach(b=>b.addEventListener('click',()=>Store.update('pilatesPayments',b.dataset.undo,{status:'pendente',paidAt:''})));
