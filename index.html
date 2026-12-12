@@ -561,7 +561,7 @@
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-e · mensalidades</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-f · plano obrigatório</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -6927,6 +6927,7 @@ function pilStudentForm(st){
       $('#ps-save').addEventListener('click', async ()=>{
         const name=$('#ps-name').value.trim();
         if(!name){ $('#ps-err').textContent='Informe o nome.'; return; }
+        if($('#ps-status').value!=='inativo' && !$('#ps-plan').value && !$('#ps-price').value.trim()){ $('#ps-err').textContent='Escolha um plano (ou informe o valor combinado) para o aluno entrar na previsão e nas mensalidades.'; return; }
         const obj={ name, phone:$('#ps-phone').value.trim(), birth:$('#ps-birth').value, planId:$('#ps-plan').value, customPrice:$('#ps-price').value.trim(), dueDay:$('#ps-due').value, status:$('#ps-status').value, classIds:[...sel], clientId:linked };
         try{
           let id=st.id;
