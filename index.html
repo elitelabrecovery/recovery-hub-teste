@@ -561,7 +561,7 @@
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-h · financeiro e rankings</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-i · seção Pilates na geral</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -6892,7 +6892,8 @@ function genDashboard(){
   const d=Store.data, today=todayISO(), mk=monthKey(today);
   const recRev=d.transactions.filter(t=>t.type==='receita'&&monthKey(t.date)===mk).reduce((s,t)=>s+Number(t.amount||0),0);
   const pilExp=(d.pilatesExpenses||[]).filter(e=>monthKey(e.date)===mk).reduce((s,e)=>s+pilNum(e.amount),0);
-  const exp=d.transactions.filter(t=>t.type==='despesa'&&monthKey(t.date)===mk).reduce((s,t)=>s+Number(t.amount||0),0)+pilExp;
+  const recExp=d.transactions.filter(t=>t.type==='despesa'&&monthKey(t.date)===mk).reduce((s,t)=>s+Number(t.amount||0),0);
+  const exp=recExp+pilExp;
   const pays=d.pilatesPayments.filter(p=>p.month===mk);
   const pilRev=pays.filter(p=>p.status==='pago').reduce((s,p)=>s+pilNum(p.amount),0);
   const pilForecast=pilActiveStudents().reduce((s,x)=>s+pilStudentPrice(x),0);
@@ -6901,15 +6902,16 @@ function genDashboard(){
   root.innerHTML=
     '<div class="kpi-grid">'
     + pilKpi('Receita do mês',fmtMoney(rev),'Recovery '+fmtMoney(recRev)+' · Pilates '+fmtMoney(pilRev))
-    + pilKpi('Despesas do mês',fmtMoney(exp),'Pilates '+fmtMoney(pilExp)+' incluídas')
+    + pilKpi('Despesas do mês',fmtMoney(exp),'Recovery '+fmtMoney(recExp)+' · Pilates '+fmtMoney(pilExp))
     + '<div class="kpi"><div class="kpi-label">Saldo do mês</div><div class="kpi-value tnum" style="color:'+(saldo>=0?'var(--good)':'var(--bad)')+'">'+fmtMoney(saldo)+'</div><div class="kpi-delta '+(saldo>=0?'up':'down')+'">'+(saldo>=0?'Positivo':'Negativo')+'</div></div>'
-    + pilKpi('Previsão Pilates',fmtMoney(pilForecast),'mensalidades dos alunos ativos')
     + pilKpi('Pacientes ativos',people,'Recovery')
     + pilKpi('Alunos ativos',alunos,'Pilates')
     + '</div>'
     + '<div id="gen-pil" style="margin-bottom:6px"></div>'
+    + '<div class="gen-sec">Pilates</div><div id="gen-pilsec"></div>'
     + '<div class="gen-sec">Recovery</div><div id="gen-rec"></div>';
   document.getElementById('gen-pil').innerHTML=genTrendCard();
+  pilDashboard(document.getElementById('gen-pilsec'));
   renderDashboard(document.getElementById('gen-rec'), actions);
 }
 
