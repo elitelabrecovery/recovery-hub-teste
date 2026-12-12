@@ -561,7 +561,7 @@
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-r · cadastro de professoras</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-s · fotos na avaliação</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -7537,6 +7537,7 @@ function pilEvalForm(ev,studentId,after){
     +pfRow(pfText(o,'ident.emNome','Contato de emergência — nome'),pfText(o,'ident.emPar','Parentesco'))+pfText(o,'ident.emTel','Contato de emergência — telefone')
     +pfText(o,'ident.endereco','Endereço completo')+pfText(o,'ident.conheceu','Como nos conheceu')
     +pfRadio(o,'ident.encam','Encaminhamento médico',[['nao','Não'],['sim','Sim']])+pfRow(pfText(o,'ident.medico','Médico'),pfText(o,'ident.crm','CRM / CID-10')))}
+  ${pfSec('Fotos da avaliação (câmera do celular ou galeria)',photoSectionHtml(photos).replace('Fotos da avaliação','Postura, exames e outros registros'),true)}
   ${pfSec('2. Anamnese e histórico de saúde',
     pfArea(o,'anam.queixa','Queixa principal (nas palavras do aluno)')+pfChecks(o,'anam.obj','Objetivo principal com o Pilates',PIL_OBJ)+pfText(o,'anam.objOutro','Outro objetivo')
     +pfText(o,'anam.dorLocal','Dor atual — localização, início e duração')+pfRadio(o,'anam.irrad','Irradiação',[['nao','Não'],['sim','Sim']])+pfText(o,'anam.irradOnde','Irradia para onde')
@@ -7553,7 +7554,7 @@ function pilEvalForm(ev,studentId,after){
     +pfRow(pfText(o,'vit.fc','FC (bpm)',null,'number'),pfText(o,'vit.spo2','SpO2 (%)',null,'number'))
     +pfRow(pfText(o,'vit.peso','Peso (kg)',null,'number'),pfText(o,'vit.altura','Altura (m)',null,'number'))+'<div class="muted" id="pe-imc" style="font-size:12.5px"></div>')}
   ${pfSec('4. Avaliação postural (inspeção estática)',post+pfText(o,'post.geral','Inspeção geral: cicatrizes, edemas, trofismo, discrepância de membros')
-    +pfRadio(o,'post.foto','Registro fotográfico postural',['Não realizado','Realizado'])+photoSectionHtml(photos).replace('Fotos da avaliação','Fotos posturais (câmera do celular ou galeria)'))}
+    +pfRadio(o,'post.foto','Registro fotográfico postural',['Não realizado','Realizado'])+'<div class="muted" style="font-size:12.5px">As fotos ficam na seção "Fotos da avaliação" no topo desta ficha.</div>')}
   ${pfSec('5. Avaliação funcional e específica de Pilates',
     pfChecks(o,'func.resp','Padrão respiratório (avaliação dinâmica torácica/diafragmática)',['Diafragmático','Misto','Apical/Acessório','Bloqueios'])
     +pfChecks(o,'func.core','Ativação do core / powerhouse (transverso e assoalho pélvico)',['Eficiente','Deficitário','Dissociação ausente'])
