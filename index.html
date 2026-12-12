@@ -561,7 +561,7 @@
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-l · turma lotada só avisa</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-m · agendamentos de hoje na geral</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -6926,6 +6926,21 @@ function pilTrendCard(){
     + '<div class="muted" style="font-size:12px;margin-top:10px">'+pct+'% da previsão recebido · '+fmtMoney(pending)+' cobrado e não pago'+(notGen>0?' · '+fmtMoney(notGen)+' ainda sem mensalidade gerada':'')+'</div>'
     + '</div></div>';
 }
+function genTodayCard(){
+  const d=Store.data, today=todayISO(), dow=new Date().getDay();
+  const rec=d.appointments.filter(a=>a.date===today).map(a=>({time:a.time||'',who:a.clientName||'',what:a.serviceName||'',mod:'Recovery',st:a.status}));
+  const act=pilActiveStudents();
+  const pil=[];
+  d.pilatesClasses.filter(c=>c.active!==false&&pilNum(c.weekday)===dow).forEach(c=>{
+    act.filter(a=>(a.classIds||[]).includes(c.id)).forEach(a=>pil.push({time:c.time||'',who:a.name||'',what:c.name||'Aula de Pilates',mod:'Pilates'}));
+  });
+  const rows=rec.concat(pil).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99')||a.who.localeCompare(b.who,'pt-BR'));
+  const mb=m=>'<span class="badge" style="background:'+(m==='Recovery'?'var(--accent-soft);color:var(--accent-strong)':'#DCE7FB;color:#2F6FE0')+'">'+m+'</span>';
+  return '<div class="card" style="margin-bottom:16px"><div class="card-head"><h3>Agendamentos de hoje</h3><span class="muted" style="font-size:12px">'+fmtDate(today)+' · Recovery '+rec.length+' · Pilates '+pil.length+'</span></div>'
+    +(rows.length?'<div class="card-body tight"><div class="table-wrap"><table><tbody>'+rows.map(r=>'<tr><td class="cell-strong tnum" style="width:70px">'+escapeHtml(r.time||'—')+'</td><td>'+escapeHtml(r.who)+'<div class="muted" style="font-size:11.5px">'+escapeHtml(r.what)+'</div></td><td>'+mb(r.mod)+'</td><td>'+(r.mod==='Recovery'?'<span class="badge '+((APPT_STATUS[r.st]||{}).cls||'muted')+'">'+((APPT_STATUS[r.st]||{}).label||r.st||'')+'</span>':'<span class="badge muted">Aula</span>')+'</td></tr>').join('')+'</tbody></table></div></div>'
+      :'<div class="card-body muted" style="text-align:center;padding:28px 16px">Nenhum agendamento para hoje.</div>')
+    +'</div>';
+}
 function genDashboard(){
   const meta=VIEW_META.dashboard;
   document.getElementById('view-title').textContent='Visão geral';
@@ -6950,10 +6965,12 @@ function genDashboard(){
     + pilKpi('Pacientes ativos',people,'Recovery')
     + pilKpi('Alunos ativos',alunos,'Pilates')
     + '</div>'
-    + '<div id="gen-pil" style="margin-bottom:6px"></div>'
+    + '<div id="gen-pil" style="margin-bottom:0"></div>'
+    + '<div id="gen-today"></div>'
     + '<div class="gen-sec">Pilates</div><div id="gen-pilsec"></div>'
     + '<div class="gen-sec">Recovery</div><div id="gen-rec"></div>';
   document.getElementById('gen-pil').innerHTML=genTrendCard();
+  document.getElementById('gen-today').innerHTML=genTodayCard();
   pilDashboard(document.getElementById('gen-pilsec'));
   renderDashboard(document.getElementById('gen-rec'), actions);
 }
