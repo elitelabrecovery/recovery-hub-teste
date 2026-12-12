@@ -561,7 +561,7 @@
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-g · tendência geral</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-h · financeiro e rankings</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -6638,7 +6638,7 @@ function bootApp(){
 /* ====================== PILATES (fase 1) ======================
    Módulo aditivo: coleções próprias (pilatesStudents/Plans/Classes/Payments), carregadas só ao abrir o Pilates.
    Não altera nenhum dado nem tela do Recovery. */
-const PIL_COLLS = ['pilatesStudents','pilatesPlans','pilatesClasses','pilatesPayments'];
+const PIL_COLLS = ['pilatesStudents','pilatesPlans','pilatesClasses','pilatesPayments','pilatesExpenses'];
 const PIL_DAYS = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 PIL_COLLS.forEach(c=>{ if(!Store.data[c]) Store.data[c]=[]; });
 const Pilates = {
@@ -6663,7 +6663,9 @@ VIEWS.push(
   {id:'pil_plans', label:'Planos', icon:'services', group:'Pilates'},
   {id:'pil_classes', label:'Turmas', icon:'users', group:'Pilates'},
   {id:'pil_grid', label:'Grade semanal', icon:'agenda', group:'Pilates'},
-  {id:'pil_payments', label:'Mensalidades', icon:'finance', group:'Pilates'}
+  {id:'pil_payments', label:'Mensalidades', icon:'cash', group:'Pilates'},
+  {id:'pil_finance', label:'Financeiro', icon:'finance', group:'Pilates'},
+  {id:'pil_ranking', label:'Rankings', icon:'ranking', group:'Pilates'}
 );
 Object.assign(VIEW_META,{
   pil_dashboard:{title:'Painel', sub:'Pilates · alunos, mensalidades e tendência'},
@@ -6671,17 +6673,19 @@ Object.assign(VIEW_META,{
   pil_plans:{title:'Planos', sub:'Pilates · 1, 2 ou 3 aulas por semana'},
   pil_classes:{title:'Turmas', sub:'Pilates · dia, horário e vagas'},
   pil_grid:{title:'Grade semanal', sub:'Pilates · frequência por dia e horário'},
-  pil_payments:{title:'Mensalidades', sub:'Pilates · cobrança e previsão'}
+  pil_payments:{title:'Mensalidades', sub:'Pilates · cobrança e previsão'},
+  pil_finance:{title:'Financeiro', sub:'Pilates · receitas, despesas e saldo'},
+  pil_ranking:{title:'Rankings', sub:'Pilates · alunos, turmas e planos'}
 });
 const PIL_RENDER = {
   pil_dashboard:pilDashboard, pil_students:pilStudents, pil_plans:pilPlans,
-  pil_classes:pilClasses, pil_grid:pilGrid, pil_payments:pilPayments
+  pil_classes:pilClasses, pil_grid:pilGrid, pil_payments:pilPayments, pil_finance:pilFinance, pil_ranking:pilRanking
 };
 /* Navegação por unidade: Geral | Recovery | Pilates */
 const UNIT_VIEWS = {
   geral:['dashboard','accounts','documents','users'],
   recovery:['rec_dashboard','agenda','assessments','clients','finance','ranking','services','events'],
-  pilates:['pil_dashboard','pil_students','pil_plans','pil_classes','pil_grid','pil_payments']
+  pilates:['pil_dashboard','pil_students','pil_plans','pil_classes','pil_grid','pil_payments','pil_finance','pil_ranking']
 };
 const UNIT_LABEL = {geral:'Geral', recovery:'Recovery', pilates:'Pilates'};
 VIEWS.push({id:'rec_dashboard', label:'Visão geral', icon:'dashboard'});
@@ -6799,6 +6803,68 @@ function genTrendCard(){
    + (P.noPrice?'<div class="muted" style="font-size:11.5px;margin-top:6px">'+P.noPrice+' aluno(s) sem plano/valor ficam fora da previsão.</div>':'')
    + '</div></div></div>';
 }
+const PIL_EXP_CATS=['Aluguel','Instrutores','Material e equipamentos','Manutenção','Marketing','Contas (água, luz, internet)','Impostos e taxas','Outros'];
+function pilFinance(root,actions){
+  const mk=pilFinance.month||monthKey(todayISO()); pilFinance.month=mk;
+  actions.innerHTML='<input type="month" id="pf-month" value="'+mk+'" style="width:auto"/> <button class="btn btn-primary" id="pf-new">'+icon('plus')+'<span>Nova despesa</span></button>';
+  actions.querySelector('#pf-month').addEventListener('change',e=>{ pilFinance.month=e.target.value||mk; renderView(); });
+  actions.querySelector('#pf-new').addEventListener('click',()=>pilExpenseForm());
+  const d=pilD();
+  const rec=d.pilatesPayments.filter(p=>p.status==='pago'&&monthKey(p.paidAt||p.dueDate||'')===mk).map(p=>({kind:'receita',date:p.paidAt||p.dueDate,desc:'Mensalidade · '+(p.studentName||''),cat:'Mensalidade',amount:pilNum(p.amount)}));
+  const exp=d.pilatesExpenses.filter(e=>monthKey(e.date)===mk).map(e=>({kind:'despesa',id:e.id,date:e.date,desc:e.description||'',cat:e.category||'',amount:pilNum(e.amount)}));
+  const rT=rec.reduce((t,x)=>t+x.amount,0), eT=exp.reduce((t,x)=>t+x.amount,0), saldo=rT-eT;
+  const list=rec.concat(exp).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  root.innerHTML='<div class="kpi-grid">'+pilKpi('Receitas',fmtMoney(rT),rec.length+' mensalidade(s) paga(s)')+pilKpi('Despesas',fmtMoney(eT),exp.length+' lançamento(s)')
+    +'<div class="kpi"><div class="kpi-label">Saldo</div><div class="kpi-value tnum" style="color:'+(saldo>=0?'var(--good)':'var(--bad)')+'">'+fmtMoney(saldo)+'</div><div class="kpi-delta '+(saldo>=0?'up':'down')+'">'+(saldo>=0?'Positivo':'Negativo')+'</div></div></div>'
+    +'<div class="card"><div class="card-body tight">'+(list.length?'<div class="table-wrap"><table><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Valor</th><th></th></tr></thead><tbody>'
+    +list.map(x=>'<tr><td>'+escapeHtml((x.date||'').split('-').reverse().join('/'))+'</td><td class="cell-strong">'+escapeHtml(x.desc)+'</td><td><span class="badge '+(x.kind==='receita'?'good':'warn')+'">'+escapeHtml(x.cat||'—')+'</span></td><td class="tnum" style="color:'+(x.kind==='receita'?'var(--good)':'var(--bad)')+';font-weight:600">'+(x.kind==='receita'?'+ ':'− ')+fmtMoney(x.amount)+'</td><td><div class="row-actions">'+(x.kind==='despesa'?'<button class="btn btn-ghost icon-btn" data-edit="'+x.id+'" title="Editar">'+icon('edit')+'</button><button class="btn btn-ghost icon-btn" data-del="'+x.id+'" title="Excluir">'+icon('trash')+'</button>':'')+'</div></td></tr>').join('')
+    +'</tbody></table></div>':pilEmpty('Sem lançamentos neste mês. As mensalidades pagas entram como receita; use "Nova despesa" para lançar aluguel, instrutores, material etc.'))+'</div></div>';
+  root.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>pilExpenseForm(d.pilatesExpenses.find(e=>e.id===b.dataset.edit))));
+  root.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>{ if(confirm('Excluir esta despesa do Pilates?')) Store.remove('pilatesExpenses',b.dataset.del); }));
+}
+function pilExpenseForm(e){
+  e=e||{};
+  openModal('<div class="modal-head"><h3>'+(e.id?'Editar despesa':'Nova despesa · Pilates')+'</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body">'
+   +'<div class="field"><label>Descrição</label><input id="pe-desc" value="'+escapeHtml(e.description||'')+'" placeholder="Ex.: Aluguel de dezembro"/></div>'
+   +'<div class="field-row"><div class="field"><label>Valor (R$)</label><input id="pe-amount" inputmode="decimal" value="'+escapeHtml(e.amount||'')+'"/></div><div class="field"><label>Data</label><input id="pe-date" type="date" value="'+escapeHtml(e.date||todayISO())+'"/></div></div>'
+   +'<div class="field"><label>Categoria</label><select id="pe-cat">'+PIL_EXP_CATS.map(c=>'<option '+(c===e.category?'selected':'')+'>'+c+'</option>').join('')+'</select></div>'
+   +'<div class="field"><label>Observação <span class="hint">(opcional)</span></label><input id="pe-notes" value="'+escapeHtml(e.notes||'')+'"/></div>'
+   +'<p class="err" id="pe-err"></p></div><div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="pe-save">Salvar</button></div>',
+   function(m){ m.querySelector('#pe-save').addEventListener('click', async ()=>{
+     const desc=m.querySelector('#pe-desc').value.trim(), amount=pilNum(m.querySelector('#pe-amount').value), date=m.querySelector('#pe-date').value;
+     if(!desc||amount<=0||!date){ m.querySelector('#pe-err').textContent='Informe descrição, valor e data.'; return; }
+     const obj={description:desc,amount,date,category:m.querySelector('#pe-cat').value,notes:m.querySelector('#pe-notes').value.trim()};
+     try{ if(e.id) await Store.update('pilatesExpenses',e.id,obj); else await Store.add('pilatesExpenses',obj); closeModal(); showToast('Despesa salva.'); }
+     catch(er){ m.querySelector('#pe-err').textContent='Não foi possível salvar: '+(er.code||er.message); }
+   }); });
+}
+
+function pilRanking(root){
+  const d=pilD(); const tab=pilRanking.tab||'alunos'; 
+  const tabs=[['alunos','Alunos'],['turmas','Turmas'],['planos','Planos']];
+  const medal=i=>i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1)+'º';
+  let rows='', head='';
+  if(tab==='alunos'){
+    const tot={}; d.pilatesPayments.filter(p=>p.status==='pago').forEach(p=>{ tot[p.studentId]=(tot[p.studentId]||{v:0,n:0}); tot[p.studentId].v+=pilNum(p.amount); tot[p.studentId].n++; });
+    const list=d.pilatesStudents.map(s=>({s,v:(tot[s.id]||{}).v||0,n:(tot[s.id]||{}).n||0})).sort((a,b)=>b.v-a.v||b.n-a.n||(a.s.name||'').localeCompare(b.s.name||'','pt-BR')).slice(0,30);
+    head='<th>#</th><th>Aluno</th><th>Mensalidades pagas</th><th>Total pago</th>';
+    rows=list.map((x,i)=>'<tr><td>'+medal(i)+'</td><td class="cell-strong">'+escapeHtml(x.s.name)+'</td><td>'+x.n+'</td><td class="tnum">'+fmtMoney(x.v)+'</td></tr>').join('');
+  } else if(tab==='turmas'){
+    const act=pilActiveStudents();
+    const list=d.pilatesClasses.map(c=>({c,n:act.filter(a=>(a.classIds||[]).includes(c.id)).length})).sort((a,b)=>(b.n/(pilNum(b.c.capacity)||1))-(a.n/(pilNum(a.c.capacity)||1))||b.n-a.n);
+    head='<th>#</th><th>Turma</th><th>Dia e horário</th><th>Ocupação</th>';
+    rows=list.map((x,i)=>'<tr><td>'+medal(i)+'</td><td class="cell-strong">'+escapeHtml(x.c.name)+'</td><td>'+PIL_DAYS[pilNum(x.c.weekday)]+' '+escapeHtml(x.c.time||'')+'</td><td>'+x.n+'/'+escapeHtml(x.c.capacity)+' · '+Math.round(x.n/(pilNum(x.c.capacity)||1)*100)+'%</td></tr>').join('');
+  } else {
+    const act=pilActiveStudents();
+    const list=d.pilatesPlans.map(p=>{ const al=act.filter(a=>a.planId===p.id); return {p,n:al.length,v:al.reduce((t,a)=>t+pilStudentPrice(a),0)}; }).sort((a,b)=>b.n-a.n||b.v-a.v);
+    head='<th>#</th><th>Plano</th><th>Alunos ativos</th><th>Receita mensal prevista</th>';
+    rows=list.map((x,i)=>'<tr><td>'+medal(i)+'</td><td class="cell-strong">'+escapeHtml(x.p.name)+'</td><td>'+x.n+'</td><td class="tnum">'+fmtMoney(x.v)+'</td></tr>').join('');
+  }
+  root.innerHTML='<div style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap">'+tabs.map(t=>'<button class="btn btn-sm '+(t[0]===tab?'btn-primary':'')+'" data-tab="'+t[0]+'">'+t[1]+'</button>').join('')+'</div>'
+    +'<div class="card"><div class="card-body tight">'+(rows?'<div class="table-wrap"><table><thead><tr>'+head+'</tr></thead><tbody>'+rows+'</tbody></table></div>':pilEmpty('Ainda não há dados para este ranking.'))+'</div></div>'
+    +'<p class="muted" style="font-size:12px;margin-top:10px">O ranking de frequência dos alunos entra quando o registro de presença / ficha de evolução diária estiver ativo.</p>';
+  root.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{ pilRanking.tab=b.dataset.tab; renderView(); }));
+}
 function pilEmpty(msg){ return '<div class="card-body muted" style="text-align:center;padding:36px 16px;">'+msg+'</div>'; }
 
 function pilTrendCard(){
@@ -6825,7 +6891,8 @@ function genDashboard(){
   actions.innerHTML='';
   const d=Store.data, today=todayISO(), mk=monthKey(today);
   const recRev=d.transactions.filter(t=>t.type==='receita'&&monthKey(t.date)===mk).reduce((s,t)=>s+Number(t.amount||0),0);
-  const exp=d.transactions.filter(t=>t.type==='despesa'&&monthKey(t.date)===mk).reduce((s,t)=>s+Number(t.amount||0),0);
+  const pilExp=(d.pilatesExpenses||[]).filter(e=>monthKey(e.date)===mk).reduce((s,e)=>s+pilNum(e.amount),0);
+  const exp=d.transactions.filter(t=>t.type==='despesa'&&monthKey(t.date)===mk).reduce((s,t)=>s+Number(t.amount||0),0)+pilExp;
   const pays=d.pilatesPayments.filter(p=>p.month===mk);
   const pilRev=pays.filter(p=>p.status==='pago').reduce((s,p)=>s+pilNum(p.amount),0);
   const pilForecast=pilActiveStudents().reduce((s,x)=>s+pilStudentPrice(x),0);
@@ -6834,7 +6901,7 @@ function genDashboard(){
   root.innerHTML=
     '<div class="kpi-grid">'
     + pilKpi('Receita do mês',fmtMoney(rev),'Recovery '+fmtMoney(recRev)+' · Pilates '+fmtMoney(pilRev))
-    + pilKpi('Despesas do mês',fmtMoney(exp),'lançadas no financeiro')
+    + pilKpi('Despesas do mês',fmtMoney(exp),'Pilates '+fmtMoney(pilExp)+' incluídas')
     + '<div class="kpi"><div class="kpi-label">Saldo do mês</div><div class="kpi-value tnum" style="color:'+(saldo>=0?'var(--good)':'var(--bad)')+'">'+fmtMoney(saldo)+'</div><div class="kpi-delta '+(saldo>=0?'up':'down')+'">'+(saldo>=0?'Positivo':'Negativo')+'</div></div>'
     + pilKpi('Previsão Pilates',fmtMoney(pilForecast),'mensalidades dos alunos ativos')
     + pilKpi('Pacientes ativos',people,'Recovery')
@@ -6865,6 +6932,7 @@ function pilDashboard(root){
     + pilKpi('Alunos ativos',act.length,d.pilatesStudents.length+' no total')
     + pilKpi('Recebido no mês',fmtMoney(paid),pays.filter(p=>p.status==='pago').length+' mensalidade(s) paga(s)')
     + pilKpi('A receber',fmtMoney(pending),pays.filter(p=>p.status!=='pago').length+' pendente(s)')
+    + pilKpi('Despesas do mês',fmtMoney((d.pilatesExpenses||[]).filter(e=>monthKey(e.date)===mk).reduce((t,e)=>t+pilNum(e.amount),0)),'lançadas no Financeiro do Pilates')
     + pilKpi('Previsão do mês',fmtMoney(forecast),(act.filter(s=>pilStudentPrice(s)<=0).length? act.filter(s=>pilStudentPrice(s)<=0).length+' aluno(s) sem plano ou valor':'soma dos planos dos alunos ativos'))
     + pilKpi('Ocupação das turmas',cap?Math.round(occ/cap*100)+'%':'—',occ+' de '+cap+' vagas')
     + '</div>'
