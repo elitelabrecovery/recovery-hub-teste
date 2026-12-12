@@ -561,7 +561,7 @@
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-m · agendamentos de hoje na geral</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-n · planos até 5x</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -6670,7 +6670,7 @@ VIEWS.push(
 Object.assign(VIEW_META,{
   pil_dashboard:{title:'Visão geral', sub:'Pilates · alunos, mensalidades e tendência'},
   pil_students:{title:'Alunos', sub:'Pilates · cadastro separado, vínculo opcional'},
-  pil_plans:{title:'Planos', sub:'Pilates · 1, 2 ou 3 aulas por semana'},
+  pil_plans:{title:'Planos', sub:'Pilates · de 1 a 5 aulas por semana'},
   pil_classes:{title:'Turmas', sub:'Pilates · dia, horário e vagas'},
   pil_grid:{title:'Grade semanal', sub:'Pilates · frequência por dia e horário'},
   pil_payments:{title:'Mensalidades', sub:'Pilates · cobrança e previsão'},
@@ -7253,7 +7253,7 @@ function pilPlanForm(p){
   p=p||{};
   openModal('<div class="modal-head"><h3>'+(p.id?'Editar plano':'Novo plano')+'</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body">'
     + '<div class="field"><label>Nome</label><input id="pp-name" value="'+escapeHtml(p.name||'')+'" placeholder="Pilates 2x por semana"/></div>'
-    + '<div class="field-row"><div class="field"><label>Aulas por semana</label><select id="pp-week">'+[1,2,3].map(n=>'<option value="'+n+'" '+(pilNum(p.perWeek)===n?'selected':'')+'>'+n+'x</option>').join('')+'</select></div><div class="field"><label>Mensalidade (R$)</label><input id="pp-price" inputmode="decimal" value="'+escapeHtml(p.price||'')+'"/></div></div>'
+    + '<div class="field-row"><div class="field"><label>Aulas por semana</label><select id="pp-week">'+[1,2,3,4,5].map(n=>'<option value="'+n+'" '+(pilNum(p.perWeek)===n?'selected':'')+'>'+n+'x</option>').join('')+'</select></div><div class="field"><label>Mensalidade (R$)</label><input id="pp-price" inputmode="decimal" value="'+escapeHtml(p.price||'')+'"/></div></div>'
     + '<div class="field"><label>Status</label><select id="pp-active"><option value="1" '+(p.active!==false?'selected':'')+'>Ativo</option><option value="0" '+(p.active===false?'selected':'')+'>Inativo</option></select></div>'
     + '<p class="err" id="pp-err"></p></div><div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="pp-save">Salvar</button></div>',
     function(m){ m.querySelector('#pp-save').addEventListener('click', async ()=>{
