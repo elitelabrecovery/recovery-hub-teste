@@ -561,7 +561,7 @@
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-q · menus em ordem alfabética</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-r · cadastro de professoras</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -6638,7 +6638,7 @@ function bootApp(){
 /* ====================== PILATES (fase 1) ======================
    Módulo aditivo: coleções próprias (pilatesStudents/Plans/Classes/Payments), carregadas só ao abrir o Pilates.
    Não altera nenhum dado nem tela do Recovery. */
-const PIL_COLLS = ['pilatesStudents','pilatesPlans','pilatesClasses','pilatesPayments','pilatesExpenses','pilatesEvaluations','pilatesEvolutions','pilatesLessons','pilatesMakeups'];
+const PIL_COLLS = ['pilatesStudents','pilatesPlans','pilatesClasses','pilatesPayments','pilatesExpenses','pilatesEvaluations','pilatesEvolutions','pilatesLessons','pilatesMakeups','pilatesTeachers'];
 const PIL_DAYS = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 PIL_COLLS.forEach(c=>{ if(!Store.data[c]) Store.data[c]=[]; });
 const Pilates = {
@@ -6665,6 +6665,7 @@ VIEWS.push(
   {id:'pil_lessons', label:'Aulas', icon:'agenda', group:'Pilates'},
   {id:'pil_makeups', label:'Reposições', icon:'events', group:'Pilates'},
   {id:'pil_plans', label:'Planos', icon:'services', group:'Pilates'},
+  {id:'pil_teachers', label:'Professoras', icon:'clients', group:'Pilates'},
   {id:'pil_classes', label:'Turmas', icon:'users', group:'Pilates'},
   {id:'pil_grid', label:'Grade semanal', icon:'agenda', group:'Pilates'},
   {id:'pil_month', label:'Grade mensal', icon:'agenda', group:'Pilates'},
@@ -6679,6 +6680,7 @@ Object.assign(VIEW_META,{
   pil_evals:{title:'Avaliações', sub:'Pilates · entrevista inicial e reavaliações'},
   pil_lessons:{title:'Aulas', sub:'Pilates · registro pós-aula, ausências e visitantes'},
   pil_makeups:{title:'Reposições', sub:'Pilates · reposição de aulas por aluno'},
+  pil_teachers:{title:'Professoras', sub:'Pilates · cadastro das professoras'},
   pil_plans:{title:'Planos', sub:'Pilates · de 1 a 5 aulas por semana'},
   pil_classes:{title:'Turmas', sub:'Pilates · dia, horário e vagas'},
   pil_grid:{title:'Grade semanal', sub:'Pilates · frequência por dia e horário'},
@@ -6688,14 +6690,14 @@ Object.assign(VIEW_META,{
   pil_ranking:{title:'Rankings', sub:'Pilates · alunos, turmas e planos'}
 });
 const PIL_RENDER = {
-  pil_dashboard:pilDashboard, pil_students:pilStudents, pil_records:pilRecords, pil_evals:pilEvals, pil_lessons:pilLessons, pil_makeups:pilMakeups, pil_plans:pilPlans,
+  pil_dashboard:pilDashboard, pil_students:pilStudents, pil_records:pilRecords, pil_evals:pilEvals, pil_lessons:pilLessons, pil_makeups:pilMakeups, pil_teachers:pilTeachers_view, pil_plans:pilPlans,
   pil_classes:pilClasses, pil_grid:pilGrid, pil_month:pilMonthGrid, pil_payments:pilPayments, pil_finance:pilFinance, pil_ranking:pilRanking
 };
 /* Navegação por unidade: Geral | Recovery | Pilates */
 const UNIT_VIEWS = {
   geral:['dashboard','accounts','documents','users'],
   recovery:['rec_dashboard','agenda','assessments','clients','finance','ranking','services','events'],
-  pilates:['pil_dashboard','pil_students','pil_records','pil_evals','pil_lessons','pil_makeups','pil_plans','pil_classes','pil_grid','pil_month','pil_payments','pil_finance','pil_ranking']
+  pilates:['pil_dashboard','pil_students','pil_records','pil_evals','pil_lessons','pil_makeups','pil_teachers','pil_plans','pil_classes','pil_grid','pil_month','pil_payments','pil_finance','pil_ranking']
 };
 const UNIT_LABEL = {geral:'Geral', recovery:'Recovery', pilates:'Pilates'};
 VIEWS.push({id:'rec_dashboard', label:'Visão geral', icon:'dashboard'});
@@ -7296,7 +7298,7 @@ function pilClasses(root,actions){
     {key:'day',label:'Dia',val:c=>pilNum(c.weekday)*10000+((c.time||'').replace(':','')|0),html:c=>PIL_DAYS[pilNum(c.weekday)]},
     {key:'time',label:'Horário',cls:'cell-strong',val:c=>c.time||'',html:c=>escapeHtml(c.time||'')},
     {key:'name',label:'Turma',val:c=>c.name||'',html:c=>escapeHtml(c.name||'')},
-    {key:'ins',label:'Instrutor',val:c=>c.instructor||'',html:c=>escapeHtml(c.instructor||'—')},
+    {key:'ins',label:'Professora',val:c=>c.instructor||'',html:c=>escapeHtml(c.instructor||'—')},
     {key:'occ',label:'Vagas',val:c=>n(c)/(pilNum(c.capacity)||1),html:c=>'<span class="badge '+(n(c)>=pilNum(c.capacity)?'warn':'good')+'">'+n(c)+'/'+escapeHtml(c.capacity)+'</span>'},
     {key:'status',label:'Status',val:c=>c.active===false?0:1,html:c=>pilStatusBadge(c.active!==false,'Ativa','Inativa')},
     {html:c=>pilEditBtn(c.id)}];
@@ -7315,13 +7317,13 @@ function pilClassForm(c){
   openModal('<div class="modal-head"><h3>'+(c.id?'Editar turma':'Nova turma')+'</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body">'
     + '<div class="field"><label>Nome</label><input id="pc-name" value="'+escapeHtml(c.name||'')+'" placeholder="Turma manhã"/></div>'
     + '<div class="field-row"><div class="field"><label>Dia da semana</label><select id="pc-day">'+PIL_DAYS.map((n,i)=>'<option value="'+i+'" '+(pilNum(c.weekday)===i?'selected':'')+'>'+n+'</option>').join('')+'</select></div><div class="field"><label>Horário</label><input id="pc-time" type="time" value="'+escapeHtml(c.time||'')+'"/></div></div>'
-    + '<div class="field-row"><div class="field"><label>Vagas</label><input id="pc-cap" type="number" min="1" value="'+escapeHtml(c.capacity||'6')+'"/></div><div class="field"><label>Instrutor</label><input id="pc-ins" value="'+escapeHtml(c.instructor||'')+'"/></div></div>'
+    + '<div class="field-row"><div class="field"><label>Vagas</label><input id="pc-cap" type="number" min="1" value="'+escapeHtml(c.capacity||'6')+'"/></div><div class="field"><label>Professora</label><select id="pc-ins"><option value="">Selecione…</option>'+pilTeachers().filter(t=>t.active!==false||t.id===c.teacherId).map(t=>'<option value="'+t.id+'" '+((c.teacherId===t.id||(!c.teacherId&&c.instructor===t.name))?'selected':'')+'>'+escapeHtml(t.name)+'</option>').join('')+'</select></div></div>'
     + '<div class="field"><label>Status</label><select id="pc-active"><option value="1" '+(c.active!==false?'selected':'')+'>Ativa</option><option value="0" '+(c.active===false?'selected':'')+'>Inativa</option></select></div>'
     + '<p class="err" id="pc-err"></p></div><div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="pc-save">Salvar</button></div>',
     function(m){ m.querySelector('#pc-save').addEventListener('click', async ()=>{
       const name=m.querySelector('#pc-name').value.trim(), time=m.querySelector('#pc-time').value;
       if(!name||!time){ m.querySelector('#pc-err').textContent='Informe nome e horário.'; return; }
-      const obj={name,time,weekday:pilNum(m.querySelector('#pc-day').value),capacity:pilNum(m.querySelector('#pc-cap').value)||6,instructor:m.querySelector('#pc-ins').value.trim(),active:m.querySelector('#pc-active').value==='1'};
+      const obj={name,time,weekday:pilNum(m.querySelector('#pc-day').value),capacity:pilNum(m.querySelector('#pc-cap').value)||6,instructor:((pilD().pilatesTeachers.find(x=>x.id===m.querySelector('#pc-ins').value)||{}).name)||'',teacherId:m.querySelector('#pc-ins').value||'',active:m.querySelector('#pc-active').value==='1'};
       try{ if(c.id) await Store.update('pilatesClasses',c.id,obj); else await Store.add('pilatesClasses',obj); closeModal(); showToast('Turma salva.'); }
       catch(e){ m.querySelector('#pc-err').textContent='Não foi possível salvar: '+(e.code||e.message); }
     }); });
@@ -7392,7 +7394,7 @@ function pilMonthGrid(root,actions){
     openModal('<div class="modal-head"><h3>'+fmtDate(iso)+' · '+PIL_DAYS[w]+'</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body">'
       +cs.map(c=>{ const l=(R.by[c.id]||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','pt-BR')); const over=l.length>pilNum(c.capacity);
         return '<div style="margin-bottom:12px"><div style="font-weight:700;color:var(--ink)">'+escapeHtml(c.time||'')+' · '+escapeHtml(c.name||'')+' <span class="badge '+(l.length>=pilNum(c.capacity)?'warn':'good')+'">'+l.length+'/'+escapeHtml(c.capacity)+'</span></div>'
-          +(c.instructor?'<div class="muted" style="font-size:12px">Instrutor: '+escapeHtml(c.instructor)+'</div>':'')
+          +(c.instructor?'<div class="muted" style="font-size:12px">Professora: '+escapeHtml(c.instructor)+'</div>':'')
           +(over?'<div style="font-size:12px;color:var(--warn);margin-top:2px">Acima da capacidade</div>':'')
           +'<div style="margin-top:4px;font-size:13px">'+(l.length?l.map(x=>escapeHtml(x.name)).join(', '):'<span class="muted">Sem alunos</span>')+'</div></div>'; }).join('')
       +'</div><div class="modal-foot"><button class="btn" data-close-modal>Fechar</button></div>');
@@ -7526,7 +7528,7 @@ function pilEvalForm(ev,studentId,after){
   ${pfSec('Cabeçalho',
     `<div class="field"><label>Aluno</label><select id="pe-student" ${ev.id?'disabled':''}><option value="">Escolha o aluno…</option>${students.map(s=>`<option value="${s.id}" ${s.id===(ev.studentId||studentId)?'selected':''}>${escapeHtml(s.name)}</option>`).join('')}</select></div>`
     +pfRow(pfSel(o,'stage','Tipo',[['inicial','Avaliação inicial'],['reavaliacao','Reavaliação']]),pfText(o,'date','Data da avaliação','','date'))
-    +pfRow(pfText(o,'prontuario','Nº do prontuário'),pfText(o,'profissional','Profissional responsável'))
+    +pfRow(pfText(o,'prontuario','Nº do prontuário'),pfText(o,'profissional','Professora / profissional responsável'))
     +pfText(o,'crefito','CREFITO'),true)}
   ${pfSec('1. Identificação do aluno',
     pfText(o,'ident.nome','Nome completo')+pfRow(pfText(o,'ident.nasc','Data de nascimento','','date'),pfSel(o,'ident.genero','Gênero',['Feminino','Masculino','Outro']))
@@ -7581,7 +7583,7 @@ function pilEvalForm(ev,studentId,after){
   <div class="modal-foot">${ev.id?'<button class="btn btn-danger" id="pe-del" style="margin-right:auto">Excluir</button>':''}<button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="pe-save">Salvar</button></div>`;
   openModal(html,function(m){
     wirePhotoSection(m,photos);
-    const q=s=>m.querySelector(s);
+    const q=s=>m.querySelector(s); pilTeacherSelect(m,'profissional','crefito');
     const imc=()=>{ const p=pilNum(q('[data-k="vit.peso"]').value), a=pilNum(q('[data-k="vit.altura"]').value); q('#pe-imc').textContent=(p>0&&a>0)?'IMC calculado: '+(p/(a*a)).toFixed(1)+' kg/m²':''; };
     ['vit.peso','vit.altura'].forEach(k=>q('[data-k="'+k+'"]').addEventListener('input',imc)); imc();
     if(!ev.id) q('#pe-student').addEventListener('change',e=>{ const s=pilStudent(e.target.value); if(!s) return; const c=s.clientId?d.clients.find(x=>x.id===s.clientId):null;
@@ -7641,12 +7643,13 @@ function pilEvolForm(sv,studentId,after){
     ${pfArea(o,'resposta','Resposta terapêutica / ocorrências',null,52)}
     ${pfArea(o,'proxima','Planejamento / progressão da próxima sessão',null,52)}
     ${pfSel(o,'decisao','Decisão clínica do ciclo (opcional)',PIL_DECISAO)}
-    ${pfRow(pfText(o,'profissional','Fisioterapeuta / responsável'),pfText(o,'crefito','CREFITO'))}
+    ${pfRow(pfText(o,'profissional','Professora / fisioterapeuta responsável'),pfText(o,'crefito','CREFITO'))}
     ${photoSectionHtml(photos).replace('Fotos da avaliação','Fotos da sessão (opcional)')}
     <p class="err" id="ps-err"></p></div>
     <div class="modal-foot">${sv.id?'<button class="btn btn-danger" id="ps-del" style="margin-right:auto">Excluir</button>':''}<button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="ps-save">Salvar</button></div>`,
   function(m){
     wirePhotoSection(m,photos); const q=s=>m.querySelector(s);
+    pilTeacherSelect(m,'profissional','crefito');
     const attn=()=>{ q('#ps-attn').innerHTML=pilAttentionHtml(pilAttention(q('#ps-stu').value)); };
     q('#ps-stu').addEventListener('change',attn); attn();
     if(sv.id) q('#ps-del').addEventListener('click',async()=>{ if(confirm('Excluir esta sessão?')){ await Store.remove('pilatesEvolutions',sv.id); closeModal(); showToast('Sessão excluída.'); } });
@@ -8022,8 +8025,10 @@ function pilLessonForm(cid,date,lesson){
     <div class="modal-foot">${L.id?'<button class="btn btn-danger" id="ls-del" style="margin-right:auto">Excluir</button>':''}<button class="btn" data-close-modal>Cancelar</button><button class="btn" id="ls-draft">Salvar rascunho</button><button class="btn btn-primary" id="ls-save">Concluir aula</button></div>`,
   function(m){
     wirePhotoSection(m,photos); const q=s=>m.querySelector(s);
+    const _ts=pilTeacherSelect(m,'instructor','crefito'); 
     const base=()=>{ const o=Object.assign({},L); const f=pfCollect(m); return f; };
-    if(!L.id){ const i=q('[data-k="instructor"]'); if(i&&!i.value) i.value=c.instructor||prof.n||''; const cr=q('[data-k="crefito"]'); if(cr&&!cr.value) cr.value=prof.c||''; }
+    if(!L.id){ const i=q('[data-k="instructor"]'); if(i&&!i.value) i.value=c.instructor||''; }
+    if(_ts) _ts.sync();
     const bindVis=()=>{ q('#ls-vis').innerHTML=visHtml(); q('#ls-vis').querySelectorAll('[data-vi]').forEach(el=>el.addEventListener('input',()=>{ const [i,k]=el.dataset.vi.split('.'); vis[+i][k]=el.value; })); q('#ls-vis').querySelectorAll('[data-vrm]').forEach(b=>b.addEventListener('click',()=>{ vis.splice(+b.dataset.vrm,1); bindVis(); })); };
     bindVis(); q('#ls-addv').addEventListener('click',()=>{ vis.push({n:'',t:'',o:''}); bindVis(); m.querySelectorAll('details.pf-sec')[2].open=true; });
     q('#ls-allp').addEventListener('click',()=>m.querySelectorAll('[data-st]').forEach(s=>{ if(!s.value) s.value='presenca'; }));
@@ -8205,6 +8210,75 @@ async function pilCreateRecoveryClient(sid){
     await Store.update('pilatesStudents',sid,{clientId:id});
     showToast('Cliente criado no Recovery e vinculado. Complete CPF e e-mail em Recovery › Clientes.');
   }catch(e){ showToast('Não foi possível criar o cliente: '+(e.code||e.message)); }
+}
+
+
+/* ====================== PROFESSORAS (cadastro) ====================== */
+const pilTcSort={key:'name',dir:'asc'};
+const pilTeachers=()=>pilD().pilatesTeachers.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','pt-BR'));
+function pilTeacherSelect(m,nameKey,crefKey,classId){
+  const inp=m.querySelector('[data-k="'+nameKey+'"]'); if(!inp||inp.tagName==='SELECT') return;
+  const cur=inp.value, list=pilTeachers().filter(t=>t.active!==false||t.name===cur);
+  const sel=document.createElement('select'); sel.setAttribute('data-k',nameKey);
+  sel.innerHTML='<option value="">'+(list.length?'Selecione a professora…':'Nenhuma professora cadastrada (menu Pilates › Professoras)')+'</option>'+list.map(t=>'<option value="'+escapeHtml(t.name)+'" data-cr="'+escapeHtml(t.crefito||'')+'" data-tid="'+t.id+'">'+escapeHtml(t.name)+'</option>').join('');
+  if(cur&&!list.some(t=>t.name===cur)){ const o=document.createElement('option'); o.value=cur; o.textContent=cur+' (não cadastrada)'; sel.appendChild(o); }
+  inp.replaceWith(sel); sel.value=cur;
+  const cr=crefKey&&m.querySelector('[data-k="'+crefKey+'"]');
+  if(cr){ cr.readOnly=true; cr.placeholder='Preenchido pelo cadastro da professora'; }
+  const sync=()=>{ const o=sel.selectedOptions[0]; if(cr) cr.value=o?(o.dataset.cr||''):''; };
+  sel.addEventListener('change',sync);
+  return {sel,sync};
+}
+function pilTeachers_view(root,actions){
+  actions.innerHTML=`<button class="btn btn-primary" id="tc-new">${icon('plus')}<span>Nova professora</span></button>`;
+  actions.querySelector('#tc-new').addEventListener('click',()=>pilTeacherForm());
+  pilTeachers_view.q=pilTeachers_view.q||''; const d=pilD();
+  const rows=d.pilatesTeachers.filter(t=>!pilTeachers_view.q||normalizeSearch([t.name,t.cpf,t.phone,t.email].join(' ')).includes(normalizeSearch(pilTeachers_view.q))).map(t=>({t,
+    turmas:d.pilatesClasses.filter(c=>c.teacherId===t.id||(c.instructor&&c.instructor===t.name)).length,
+    aulas:d.pilatesLessons.filter(l=>l.instructor===t.name).length}));
+  const cols=[
+    {key:'name',label:'Professora',cls:'cell-strong',val:r=>r.t.name||'',html:r=>escapeHtml(r.t.name||'')+(r.t.crefito?'<div class="muted" style="font-size:11.5px">'+escapeHtml(r.t.crefito)+'</div>':'')},
+    {key:'cpf',label:'CPF',val:r=>r.t.cpf||'',html:r=>escapeHtml(r.t.cpf||'—')},
+    {key:'phone',label:'Telefone',val:r=>r.t.phone||'',html:r=>escapeHtml(r.t.phone||'—')},
+    {key:'email',label:'E-mail',val:r=>r.t.email||'',html:r=>escapeHtml(r.t.email||'—')},
+    {key:'birth',label:'Nascimento',val:r=>r.t.birth||'',html:r=>r.t.birth?escapeHtml(fmtDate(r.t.birth)):'—'},
+    {key:'turmas',label:'Turmas',val:r=>r.turmas,html:r=>r.turmas},
+    {key:'aulas',label:'Aulas registradas',val:r=>r.aulas,html:r=>r.aulas},
+    {key:'st',label:'Status',val:r=>r.t.active===false?'inativa':'ativa',html:r=>'<span class="badge '+(r.t.active===false?'muted':'good')+'">'+(r.t.active===false?'Inativa':'Ativa')+'</span>'},
+    {html:r=>pilEditBtn(r.t.id)}];
+  root.innerHTML='<div class="card" style="margin-bottom:14px"><div class="card-body tight" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><input id="tc-q" type="search" placeholder="Buscar por nome, CPF, telefone ou e-mail" value="'+escapeHtml(pilTeachers_view.q)+'" style="max-width:340px"/><span class="muted" style="font-size:12px">'+rows.length+' professora(s)</span></div></div><div class="card"><div class="card-body tight" id="tc-table"></div></div>';
+  const paint=()=>{ root.querySelector('#tc-table').innerHTML=rows.length?pilTable(cols,rows,pilTcSort):pilEmpty('Nenhuma professora cadastrada. Use "Nova professora".');
+    bindSortHeaders(root.querySelector('#tc-table'),pilTcSort,paint);
+    root.querySelectorAll('#tc-table [data-edit]').forEach(b=>b.addEventListener('click',()=>pilTeacherForm(d.pilatesTeachers.find(t=>t.id===b.dataset.edit)))); };
+  root.querySelector('#tc-q').addEventListener('input',e=>{ pilTeachers_view.q=e.target.value; renderView(); });
+  paint();
+}
+function pilTeacherForm(t){
+  t=t||{};
+  openModal(`<div class="modal-head"><h3>${t.id?'Editar professora':'Nova professora'}</h3><button class="btn btn-ghost icon-btn" data-close-modal>${icon('close')}</button></div><div class="modal-body">
+    <div class="field"><label>Nome completo</label><input id="tc-name" value="${escapeHtml(t.name||'')}"/></div>
+    <div class="field-row"><div class="field"><label>CPF</label><input id="tc-cpf" inputmode="numeric" maxlength="14" value="${escapeHtml(t.cpf||'')}" placeholder="000.000.000-00"/></div><div class="field"><label>Data de nascimento</label><input id="tc-birth" type="date" value="${escapeHtml(t.birth||'')}"/></div></div>
+    <div class="field-row"><div class="field"><label>Telefone</label><input id="tc-phone" value="${escapeHtml(t.phone||'')}" placeholder="(11) 90000-0000"/></div><div class="field"><label>E-mail</label><input id="tc-email" type="email" value="${escapeHtml(t.email||'')}"/></div></div>
+    <div class="field"><label>Endereço</label><input id="tc-addr" value="${escapeHtml(t.address||'')}"/></div>
+    <div class="field-row"><div class="field"><label>CREFITO <span class="hint">(usado nas fichas e aulas)</span></label><input id="tc-cr" value="${escapeHtml(t.crefito||'')}"/></div><div class="field"><label>Status</label><select id="tc-act"><option value="1" ${t.active!==false?'selected':''}>Ativa</option><option value="0" ${t.active===false?'selected':''}>Inativa</option></select></div></div>
+    <p class="err" id="tc-err"></p></div>
+    <div class="modal-foot">${t.id?'<button class="btn btn-danger" id="tc-del" style="margin-right:auto">Excluir</button>':''}<button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="tc-save">Salvar</button></div>`,
+  function(m){
+    const q=s=>m.querySelector(s); const cpf=q('#tc-cpf'); cpf.addEventListener('input',()=>{ cpf.value=formatCPF(cpf.value); });
+    if(t.id) q('#tc-del').addEventListener('click',async()=>{ const d=pilD(); const used=d.pilatesClasses.filter(c=>c.teacherId===t.id).length+d.pilatesLessons.filter(l=>l.instructor===t.name).length;
+      if(confirm(used?'Esta professora está em '+used+' turma(s)/aula(s). Os registros antigos mantêm o nome. Excluir mesmo assim? (Prefira marcar como Inativa.)':'Excluir esta professora?')){ await Store.remove('pilatesTeachers',t.id); closeModal(); showToast('Professora excluída.'); } });
+    q('#tc-save').addEventListener('click',async()=>{
+      const name=q('#tc-name').value.trim(); if(!name){ q('#tc-err').textContent='Informe o nome.'; return; }
+      const c=q('#tc-cpf').value.trim(); if(c&&!isValidCPF(c)){ q('#tc-err').textContent='CPF incompleto — use os 11 dígitos.'; return; }
+      const dup=pilD().pilatesTeachers.find(x=>x.id!==t.id&&normalizeSearch(x.name)===normalizeSearch(name)); if(dup){ q('#tc-err').textContent='Já existe uma professora com esse nome.'; return; }
+      const obj={name,cpf:c,birth:q('#tc-birth').value,phone:q('#tc-phone').value.trim(),email:q('#tc-email').value.trim(),address:q('#tc-addr').value.trim(),crefito:q('#tc-cr').value.trim(),active:q('#tc-act').value==='1'};
+      try{ if(t.id){ await Store.update('pilatesTeachers',t.id,obj); const d=pilD();
+            if(t.name!==name||(t.crefito||'')!==obj.crefito){ for(const cl of d.pilatesClasses.filter(x=>x.teacherId===t.id)) await Store.update('pilatesClasses',cl.id,{instructor:name}); } }
+           else await Store.add('pilatesTeachers',obj);
+        closeModal(); showToast('Professora salva.'); }
+      catch(e){ q('#tc-err').textContent='Não foi possível salvar: '+(e.code||e.message); }
+    });
+  });
 }
 
 /* ====================== /PILATES ====================== */
