@@ -561,7 +561,7 @@
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-d · busca completa</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-e · mensalidades</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -6750,6 +6750,15 @@ function pilPlan(id){ return pilD().pilatesPlans.find(p=>p.id===id); }
 function pilStudentPrice(s){ if(s.customPrice) return pilNum(s.customPrice); const p=pilPlan(s.planId); return p?pilNum(p.price):0; }
 function pilStudent(id){ return pilD().pilatesStudents.find(s=>s.id===id); }
 function pilKpi(label,value,sub){ return '<div class="kpi"><div class="kpi-label">'+label+'</div><div class="kpi-value tnum">'+value+'</div><div class="kpi-delta flat">'+sub+'</div></div>'; }
+async function pilEnsurePayment(student, mk){
+  mk=mk||monthKey(todayISO());
+  if(!student || student.status==='inativo') return false;
+  if(pilD().pilatesPayments.some(p=>p.studentId===student.id&&p.month===mk)) return false;
+  const amount=pilStudentPrice(student); if(amount<=0) return false;
+  const dd=String(Math.min(28,pilNum(student.dueDay)||10)).padStart(2,'0');
+  await Store.add('pilatesPayments',{studentId:student.id,studentName:student.name,month:mk,amount,dueDate:mk+'-'+dd,status:'pendente'});
+  return true;
+}
 function pilEmpty(msg){ return '<div class="card-body muted" style="text-align:center;padding:36px 16px;">'+msg+'</div>'; }
 
 function pilTrendCard(){
@@ -6816,7 +6825,7 @@ function pilDashboard(root){
     + pilKpi('Alunos ativos',act.length,d.pilatesStudents.length+' no total')
     + pilKpi('Recebido no mês',fmtMoney(paid),pays.filter(p=>p.status==='pago').length+' mensalidade(s) paga(s)')
     + pilKpi('A receber',fmtMoney(pending),pays.filter(p=>p.status!=='pago').length+' pendente(s)')
-    + pilKpi('Previsão do mês',fmtMoney(forecast),'soma dos planos dos alunos ativos')
+    + pilKpi('Previsão do mês',fmtMoney(forecast),(act.filter(s=>pilStudentPrice(s)<=0).length? act.filter(s=>pilStudentPrice(s)<=0).length+' aluno(s) sem plano ou valor':'soma dos planos dos alunos ativos'))
     + pilKpi('Ocupação das turmas',cap?Math.round(occ/cap*100)+'%':'—',occ+' de '+cap+' vagas')
     + '</div>'
     + '<div class="card" style="margin-bottom:16px"><div class="card-head"><h3>Aulas de hoje</h3><span class="muted" style="font-size:12px">'+PIL_DAYS[dow]+'</span></div>'
@@ -6919,7 +6928,13 @@ function pilStudentForm(st){
         const name=$('#ps-name').value.trim();
         if(!name){ $('#ps-err').textContent='Informe o nome.'; return; }
         const obj={ name, phone:$('#ps-phone').value.trim(), birth:$('#ps-birth').value, planId:$('#ps-plan').value, customPrice:$('#ps-price').value.trim(), dueDay:$('#ps-due').value, status:$('#ps-status').value, classIds:[...sel], clientId:linked };
-        try{ if(st.id) await Store.update('pilatesStudents',st.id,obj); else await Store.add('pilatesStudents',obj); closeModal(); showToast('Aluno salvo.'); }
+        try{
+          let id=st.id;
+          if(id) await Store.update('pilatesStudents',id,obj); else id=await Store.add('pilatesStudents',obj);
+          const gen=await pilEnsurePayment({...obj,id},monthKey(todayISO()));
+          closeModal();
+          showToast(gen?'Aluno salvo e mensalidade do mês gerada.':(obj.status!=='inativo'&&!obj.planId&&!obj.customPrice?'Aluno salvo, mas sem plano/valor: não entra na previsão.':'Aluno salvo.'));
+        }
         catch(e){ $('#ps-err').textContent='Não foi possível salvar: '+(e.code||e.message); }
       });
     });
@@ -7003,14 +7018,20 @@ function pilPayments(root,actions){
     }
     showToast(n?n+' mensalidade(s) gerada(s).':'Nada a gerar: todos os alunos ativos já têm mensalidade neste mês.');
   });
-  const list=pilD().pilatesPayments.filter(p=>p.month===mk).sort((a,b)=>(a.studentName||'').localeCompare(b.studentName||'','pt-BR'));
+  const real=pilD().pilatesPayments.filter(p=>p.month===mk);
+  const virt=pilActiveStudents().filter(st=>!real.some(p=>p.studentId===st.id)&&pilStudentPrice(st)>0).map(st=>({id:'v_'+st.id,virtual:true,studentId:st.id,studentName:st.name,month:mk,amount:pilStudentPrice(st),dueDate:mk+'-'+String(Math.min(28,pilNum(st.dueDay)||10)).padStart(2,'0'),status:'prevista'}));
+  const list=real.concat(virt).sort((a,b)=>(a.studentName||'').localeCompare(b.studentName||'','pt-BR'));
   const today=todayISO();
   const total=list.reduce((s,p)=>s+pilNum(p.amount),0), paid=list.filter(p=>p.status==='pago').reduce((s,p)=>s+pilNum(p.amount),0);
   root.innerHTML='<div class="kpi-grid">'+pilKpi('Cobrado no mês',fmtMoney(total),list.length+' mensalidade(s)')+pilKpi('Recebido',fmtMoney(paid),list.filter(p=>p.status==='pago').length+' paga(s)')+pilKpi('Em aberto',fmtMoney(total-paid),list.filter(p=>p.status!=='pago').length+' pendente(s)')+'</div>'
     + '<div class="card"><div class="card-body tight">'+(list.length?'<div class="table-wrap"><table><thead><tr><th>Aluno</th><th>Vencimento</th><th>Valor</th><th>Status</th><th></th></tr></thead><tbody>'
-    + list.map(p=>{ const late=p.status!=='pago'&&p.dueDate<today; return '<tr><td class="cell-strong">'+escapeHtml(p.studentName||'')+'</td><td>'+escapeHtml((p.dueDate||'').split('-').reverse().join('/'))+'</td><td class="tnum">'+fmtMoney(p.amount)+'</td><td><span class="badge '+(p.status==='pago'?'good':late?'bad':'warn')+'">'+(p.status==='pago'?'Pago':late?'Atrasado':'Pendente')+'</span></td><td><div class="row-actions">'+(p.status==='pago'?'<button class="btn btn-sm" data-undo="'+p.id+'">Desfazer</button>':'<button class="btn btn-sm btn-primary" data-pay="'+p.id+'">'+icon('check')+'<span>Marcar pago</span></button>')+'</div></td></tr>'; }).join('')
-    + '</tbody></table></div>':pilEmpty('Sem mensalidades neste mês. Use "Gerar mensalidades".'))+'</div></div>';
-  root.querySelectorAll('[data-pay]').forEach(b=>b.addEventListener('click',()=>Store.update('pilatesPayments',b.dataset.pay,{status:'pago',paidAt:today})));
+    + list.map(p=>{ const late=p.status!=='pago'&&!p.virtual&&p.dueDate<today; return '<tr><td class="cell-strong">'+escapeHtml(p.studentName||'')+'</td><td>'+escapeHtml((p.dueDate||'').split('-').reverse().join('/'))+'</td><td class="tnum">'+fmtMoney(p.amount)+'</td><td><span class="badge '+(p.status==='pago'?'good':late?'bad':p.virtual?'muted':'warn')+'">'+(p.status==='pago'?'Pago':late?'Atrasado':p.virtual?'Prevista':'Pendente')+'</span></td><td><div class="row-actions">'+(p.status==='pago'?'<button class="btn btn-sm" data-undo="'+p.id+'">Desfazer</button>':'<button class="btn btn-sm btn-primary" data-pay="'+p.id+'">'+icon('check')+'<span>Marcar pago</span></button>')+'</div></td></tr>'; }).join('')
+    + '</tbody></table></div>':pilEmpty('Sem mensalidades neste mês. Cadastre alunos com plano ou valor combinado.'))+'</div></div>';
+  root.querySelectorAll('[data-pay]').forEach(b=>b.addEventListener('click', async ()=>{
+    const id=b.dataset.pay;
+    if(id.indexOf('v_')===0){ const v=list.find(x=>x.id===id); if(!v) return; await Store.add('pilatesPayments',{studentId:v.studentId,studentName:v.studentName,month:mk,amount:v.amount,dueDate:v.dueDate,status:'pago',paidAt:today}); }
+    else Store.update('pilatesPayments',id,{status:'pago',paidAt:today});
+  }));
   root.querySelectorAll('[data-undo]').forEach(b=>b.addEventListener('click',()=>Store.update('pilatesPayments',b.dataset.undo,{status:'pendente',paidAt:''})));
 }
 /* ====================== /PILATES ====================== */
