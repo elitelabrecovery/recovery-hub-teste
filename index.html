@@ -561,7 +561,7 @@
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-s · fotos na avaliação</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-t · PDF com dados completos</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -7897,7 +7897,12 @@ async function pilPdf(student,opt){
   const evs=(evOne?[evOne]:d.pilatesEvaluations.filter(e=>e.studentId===sid)).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
   const sess=evOne?[]:d.pilatesEvolutions.filter(e=>e.studentId===sid).sort((a,b)=>(a.date+(a.time||'')).localeCompare(b.date+(b.time||'')));
   const plan=pilPlan(student.planId);
-  sec('Dados do aluno'); kv([['Nome',student.name],['Telefone',student.phone],['Nascimento',student.birth?fmtDate(student.birth)+' ('+pilAge(student.birth)+' anos)':''],['Plano',plan?plan.name:''],['Status',student.status==='inativo'?'Inativo':'Ativo']]);
+  const lastEv=evs.length?evs[evs.length-1]:null, I0=(lastEv&&lastEv.ident)||{};
+  const turmas=(student.classIds||[]).map(id=>pilClassLbl(d.pilatesClasses.find(c=>c.id===id))).filter(Boolean);
+  const respName=(evOne&&evOne.profissional)||(lastEv&&lastEv.profissional)||((sess[sess.length-1]||{}).profissional)||'';
+  const tch=d.pilatesTeachers.find(t=>t.name===respName)||null;
+  sec('Dados do aluno'); kv([['Nome',student.name],['CPF',I0.cpf],['Nascimento',student.birth?fmtDate(student.birth)+' ('+pilAge(student.birth)+' anos)':''],['Telefone',student.phone||I0.tel],['E-mail',I0.email],['Endereço',I0.endereco],['Plano',plan?plan.name:''],['Turma(s)',turmas],['Status',student.status==='inativo'?'Inativo':'Ativo']]);
+  if(respName){ sec('Professora / profissional responsável'); kv([['Nome',respName],['CREFITO',(tch&&tch.crefito)||(evOne&&evOne.crefito)||(lastEv&&lastEv.crefito)||''],['Telefone',tch&&tch.phone],['E-mail',tch&&tch.email]]); }
   const attn=pilAttention(sid);
   if(attn&&(attn.cond.length||attn.contra||attn.restr)){ sec('Quadro de atenção clínica'); para('Condições relevantes',attn.cond); para('Evitar (movimentos/posições)',attn.contra); para('Restrições de carga/amplitude',attn.restr); }
   if(!evOne){
