@@ -15,6 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <title>[TESTE] Recovery Hub</title>
+<script>try{if(localStorage.getItem('elab_visual')!=='classico')document.documentElement.classList.add('clean');}catch(e){}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap">
 <style>
   :root{
@@ -537,6 +538,53 @@
   .fc-sem-opt:has(input:checked).fc-sem-verde{background:var(--good-soft);border-color:var(--good);}
   .fc-sem-opt:has(input:checked).fc-sem-amarelo{background:var(--warn-soft);border-color:var(--warn);}
   .fc-sem-opt:has(input:checked).fc-sem-vermelho{background:var(--bad-soft);border-color:var(--bad);}
+/* ===== VISUAL NOVO (clean) — ativado por html.clean; botão no rodapé do menu volta ao clássico ===== */
+html.clean{--bg:#FAF9F7;--surface:#FFFFFF;--surface-2:#F2EFEA;--border:#ECE8E2;--radius:16px;--shadow:none;--accent-soft:#FFF1E8;}
+html.clean body{background:var(--bg);}
+html.clean h1,html.clean h2,html.clean h3,html.clean .brand-name{font-family:'Inter',system-ui,sans-serif;text-transform:none;letter-spacing:-.02em;font-weight:700;}
+html.clean #topbar{border-bottom:none;padding:32px 40px 6px;align-items:flex-end;}
+html.clean #topbar h1{font-size:28px;font-weight:700;}
+html.clean #topbar .sub{font-size:14px;margin-top:4px;}
+html.clean #view-root{padding:22px 40px 60px;}
+html.clean #sidebar{padding:26px 18px;gap:22px;}
+html.clean .navlink{border-radius:10px;padding:10px 12px;font-weight:500;font-size:14px;}
+html.clean .navlink:hover{background:#F6F3EE;}
+html.clean .navlink.active{background:var(--accent-soft);color:var(--accent);font-weight:600;}
+html.clean .unit-switch{background:#F2EFEA;border-radius:10px;padding:3px;gap:2px;}
+html.clean .unit-switch button{border-radius:8px;padding:7px 4px;color:#8A847C;}
+html.clean .unit-switch button.active{background:#fff;color:#1C1A17;box-shadow:0 1px 2px rgba(28,26,23,.08);}
+html.clean .sidebar-foot{border-top:1px solid var(--border);}
+html.clean .card,html.clean .kpi{border-radius:16px;box-shadow:none;border:1px solid var(--border);}
+html.clean .card-head{padding:18px 22px;}
+html.clean .card-body{padding:20px 22px;}
+html.clean .card-body.tight{padding:0;}
+html.clean .kpi{padding:22px;}
+html.clean .kpi-label{text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:500;}
+html.clean .kpi-value{font-size:30px;letter-spacing:-.02em;margin-top:10px;}
+html.clean .kpi-grid{gap:18px;}
+html.clean th{padding:14px 18px;font-size:11px;letter-spacing:.06em;border-bottom:1px solid #F0ECE6;}
+html.clean td{padding:14px 18px;border-bottom:1px solid #F0ECE6;}
+html.clean tbody tr:hover{background:#FBF9F6;}
+html.clean .btn{border-radius:10px;padding:10px 16px;border-color:#E2DDD6;font-weight:600;}
+html.clean .btn:hover{background:#F6F3EE;filter:none;}
+html.clean .btn-primary{border-color:var(--accent);}
+html.clean .btn-primary:hover{background:var(--accent);filter:brightness(1.06);}
+html.clean .btn-ghost{border-color:transparent;}
+html.clean .btn-sm{padding:6px 11px;border-radius:8px;}
+html.clean .badge{padding:4px 10px;font-weight:600;}
+html.clean .avatar{border-radius:50%;}
+html.clean .tabs{border-radius:10px;background:#F2EFEA;}
+html.clean .tab{border-radius:8px;}
+html.clean .modal{border-radius:18px;box-shadow:0 24px 60px -24px rgba(28,26,23,.35);}
+html.clean .modal-head{padding:20px 24px;}
+html.clean .modal-body{padding:22px 24px;}
+html.clean .modal-foot{padding:16px 24px;}
+html.clean input,html.clean select,html.clean textarea{border-radius:10px;background:#fff;border-color:#E2DDD6;}
+html.clean .toast{border-radius:12px;}
+html.clean .week-day,html.clean .month-day{border-radius:12px;}
+html.clean .pf-opt,html.clean details.pf-sec{border-radius:12px;}
+#visual-toggle{width:100%;margin-top:2px;padding:7px 10px;border-radius:8px;border:1px dashed var(--border);background:none;color:var(--muted);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;text-align:left;}
+#visual-toggle:hover{color:var(--ink);border-style:solid;}
 </style>
 </head>
 <body>
@@ -561,7 +609,7 @@
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-t · PDF com dados completos</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-u · visual clean (alternável)</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -8334,5 +8382,17 @@ if(!firebaseAuth){
 
 })();
 </script>
-<div style="position:fixed;right:8px;bottom:8px;z-index:2147483647;background:rgba(177,75,62,.88);color:#fff;font:700 10px Inter,sans-serif;padding:3px 8px;border-radius:99px;letter-spacing:.06em;pointer-events:none">TESTE · DADOS FICTÍCIOS</div></body>
+<div style="position:fixed;right:8px;bottom:8px;z-index:2147483647;background:rgba(177,75,62,.88);color:#fff;font:700 10px Inter,sans-serif;padding:3px 8px;border-radius:99px;letter-spacing:.06em;pointer-events:none">TESTE · DADOS FICTÍCIOS</div><script>
+(function(){
+  function label(){ return document.documentElement.classList.contains('clean')?'Visual: novo · voltar ao clássico':'Visual: clássico · testar o novo'; }
+  function add(){
+    var f=document.querySelector('.sidebar-foot'); if(!f||document.getElementById('visual-toggle')) return;
+    var b=document.createElement('button'); b.id='visual-toggle'; b.type='button'; b.textContent=label();
+    b.addEventListener('click',function(){ var on=document.documentElement.classList.toggle('clean'); try{ localStorage.setItem('elab_visual',on?'novo':'classico'); }catch(e){} b.textContent=label(); });
+    f.insertBefore(b,f.firstChild);
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',add); else add();
+})();
+</script>
+</body>
 </html>
