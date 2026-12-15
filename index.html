@@ -7756,19 +7756,19 @@ function pe2LessonBlock(id,e){
    +pe2LRange(id,'evaPre','Dor inicial (EVA 0–10)',0,['sem dor','insuportável'],e.evaPre)
    +`<div class="field"><label>Aparelhos utilizados</label><div class="pe2-chips wrap">${PIL_EQUIP.map(c=>`<label class="pe2-chip"><input type="checkbox" data-ev="${id}.aparelhos" data-multi value="${c}" ${ap.includes(c)?'checked':''}/><span>${escapeHtml(PIL_APAR_LBL[c]||c)}</span></label>`).join('')}</div></div>`
    +`<div class="field"><label>Principais exercícios e molas</label><textarea data-ev="${id}.conduta" style="min-height:56px" placeholder="Ex.: Footwork (2V), Swan (1A), Teaser…">${escapeHtml(e.conduta||'')}</textarea></div>`
-   +`<div class="field"><label>Execução e controle</label>${pe2LRadio(id,'execucao',PIL_EXEC,2,e.execucao)}</div>`
+   +`<div class="field"><label>Execução e controle</label><div class="pe2-chips c2">${PIL_EXEC.map(x=>`<label class="pe2-chip"><input type="checkbox" data-ev="${id}.execucao" data-multi value="${escapeHtml(x[0])}" ${pe2Arr(e.execucao).includes(x[0])?'checked':''}/><span>${escapeHtml(x[1])}</span></label>`).join('')}</div></div>`
    +`<div class="field"><label>Resposta de carga</label>${pe2LRadio(id,'fmd',[['F','Fácil · progredir'],['M','Moderado · manter'],['D','Difícil · adaptar']],3,e.fmd)}</div>`
    +pe2LRange(id,'borg','Esforço percebido (Borg 0–10)',5,['repouso','máximo'],e.borg)
    +pe2LRange(id,'evaPost','Dor final pós-aula (EVA 0–10)',0,['sem dor','insuportável'],e.evaPost)
    +`<div class="field"><label>Conduta para a próxima aula</label><input data-ev="${id}.proxima" value="${escapeHtml(e.proxima||'')}" placeholder="Ex.: Progredir carga no Reformer…"/></div>`;
 }
-function pe2Filled(e){ return !!(e&&(e.evaPre!=null||e.evaPost!=null||e.borg!=null||e.conduta||pe2Arr(e.chegada).length||e.execucao||e.fmd||e.proxima||(e.aparelhos&&e.aparelhos.length))); }
+function pe2Filled(e){ return !!(e&&(e.evaPre!=null||e.evaPost!=null||e.borg!=null||e.conduta||pe2Arr(e.chegada).length||pe2Arr(e.execucao).length||e.fmd||e.proxima||(e.aparelhos&&e.aparelhos.length))); }
 function pe2LessonCollect(q,id){
   const one=k=>{ const el=q('[data-ev="'+id+'.'+k+'"]'); return el?el.value.trim():''; };
   const rad=k=>{ const el=q('[data-ev="'+id+'.'+k+'"]:checked'); return el?el.value:''; };
   const num=k=>{ const el=q('[data-ev="'+id+'.'+k+'"]'); return (el&&(el.dataset.has||el.dataset.touched))?Number(el.value):null; };
   const ap=Array.from(document.querySelectorAll('[data-ev="'+id+'.aparelhos"]:checked')).map(x=>x.value);
-  return {chegada:Array.from(document.querySelectorAll('[data-ev="'+id+'.chegada"]:checked')).map(x=>x.value),evaPre:num('evaPre'),evaPost:num('evaPost'),borg:num('borg'),aparelhos:ap,conduta:one('conduta'),execucao:rad('execucao'),fmd:rad('fmd'),proxima:one('proxima')};
+  return {chegada:Array.from(document.querySelectorAll('[data-ev="'+id+'.chegada"]:checked')).map(x=>x.value),evaPre:num('evaPre'),evaPost:num('evaPost'),borg:num('borg'),aparelhos:ap,conduta:one('conduta'),execucao:Array.from(document.querySelectorAll('[data-ev="'+id+'.execucao"]:checked')).map(x=>x.value),fmd:rad('fmd'),proxima:one('proxima')};
 }
 function pilEvolForm(sv,studentId,after){
   sv=sv||{}; const d=pilD(); const prof=pilProf(); const photos=(sv.photos||[]).slice();
@@ -7792,7 +7792,7 @@ function pilEvolForm(sv,studentId,after){
       ${pfArea(o,'conduta','Principais exercícios e molas','Ex.: Footwork (2V), Swan (1A), Teaser…',64)}
     </section>
     <section class="pe2-card"><h4 class="pe2-title">3. Resposta pós-aula</h4>
-      <div class="field"><label>Execução e controle</label>${pe2Radio(o,'execucao',PIL_EXEC,2,'Excelente controle')}</div>
+      <div class="field"><label>Execução e controle</label>${pe2MultiG(o,'execucao',PIL_EXEC,2)}</div>
       <div class="field"><label>Resposta de carga</label>${pe2Radio(o,'fmd',[['F','Fácil · progredir'],['M','Moderado · manter'],['D','Difícil · adaptar']],3)}</div>
       ${pe2Range(o,'borg','Esforço percebido (Borg 0–10)',5,['repouso','máximo'])}
       ${pe2Range(o,'evaPost','Dor final pós-aula (EVA 0–10)',0,['sem dor','insuportável'])}
@@ -7823,7 +7823,7 @@ function pilEvolForm(sv,studentId,after){
         +'Chegada: '+(pe2Arr(f.chegada).join(', ')||'-')+' | Dor EVA: '+f.evaPre+' -> '+f.evaPost+'\n'
         +'Aparelhos: '+ap+'\n'
         +'Exercícios: '+(f.conduta||'-')+'\n'
-        +'Execução: '+(f.execucao||'-')+' | Borg: '+f.borg+'/10\n'
+        +'Execução: '+(pe2Arr(f.execucao).join(', ')||'-')+' | Borg: '+f.borg+'/10\n'
         +'Próx. aula: '+(f.proxima||'-');
       if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(()=>showToast('Resumo copiado!'),()=>showToast('Não foi possível copiar.'));
       else showToast('Cópia não suportada neste navegador.');
@@ -7985,7 +7985,7 @@ function pilRecStudent(root,actions){
       {key:'date',label:'Data / hora',val:e=>(e.date||'')+(e.time||''),html:e=>escapeHtml(fmtDate(e.date))+'<div class="muted" style="font-size:11.5px">'+escapeHtml(e.time||'')+(e.aulaKey?' · aula':'')+'</div>'},
       {key:'pres',label:'Freq.',val:e=>e.presenca||'',html:e=>e.presenca?'<span class="badge '+(pilIsPres(e.presenca)?'good':'warn')+'">'+escapeHtml(PIL_ATT_LBL[e.presenca]||PIL_PRES[e.presenca]||e.presenca)+'</span>':'—'},
       {key:'pre',label:'EVA antes',val:e=>e.evaPre==null?-1:e.evaPre,html:e=>e.evaPre==null?'—':e.evaPre},
-      {key:'cond',label:'Conduta',val:e=>e.conduta||'',html:e=>'<div style="max-width:300px;white-space:normal">'+escapeHtml(e.conduta||e.estado||'—')+'</div>'+(e.aparelhos&&e.aparelhos.length?'<div class="muted" style="font-size:11px">'+escapeHtml(e.aparelhos.map(c=>(typeof PIL_APAR_LBL!=='undefined'&&PIL_APAR_LBL[c])||c).join(' · '))+'</div>':'')+((e.execucao||e.borg!=null||pe2Arr(e.chegada).length)?'<div class="muted" style="font-size:11px">'+escapeHtml([pe2Arr(e.chegada).length?'Chegou: '+pe2Arr(e.chegada).join(', '):'',e.execucao||'',e.borg!=null?'Borg '+e.borg+'/10':''].filter(Boolean).join(' · '))+'</div>':'')},
+      {key:'cond',label:'Conduta',val:e=>e.conduta||'',html:e=>'<div style="max-width:300px;white-space:normal">'+escapeHtml(e.conduta||e.estado||'—')+'</div>'+(e.aparelhos&&e.aparelhos.length?'<div class="muted" style="font-size:11px">'+escapeHtml(e.aparelhos.map(c=>(typeof PIL_APAR_LBL!=='undefined'&&PIL_APAR_LBL[c])||c).join(' · '))+'</div>':'')+((pe2Arr(e.execucao).length||e.borg!=null||pe2Arr(e.chegada).length)?'<div class="muted" style="font-size:11px">'+escapeHtml([pe2Arr(e.chegada).length?'Chegou: '+pe2Arr(e.chegada).join(', '):'',pe2Arr(e.execucao).join(', '),e.borg!=null?'Borg '+e.borg+'/10':''].filter(Boolean).join(' · '))+'</div>':'')},
       {key:'post',label:'EVA depois',val:e=>e.evaPost==null?-1:e.evaPost,html:e=>e.evaPost==null?'—':e.evaPost},
       {key:'fmd',label:'Carga',val:e=>e.fmd||'',html:e=>e.fmd?'<span class="badge muted">'+e.fmd+'</span>':'—'},
       {key:'prox',label:'Próxima sessão',val:e=>e.proxima||'',html:e=>'<div style="max-width:220px;white-space:normal">'+escapeHtml(e.proxima||'—')+'</div>'},
