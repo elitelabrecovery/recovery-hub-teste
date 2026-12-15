@@ -7697,45 +7697,115 @@ function pilAttentionHtml(a){
    +(a.restr?'<div style="margin-top:4px"><strong>Restrições de carga/amplitude:</strong> '+escapeHtml(a.restr)+'</div>':'')
    +'<div class="muted" style="font-size:11.5px;margin-top:6px">Conforme avaliação de '+fmtDate(a.ev.date)+'</div></div>';
 }
+/* ---------- Ficha de evolução por aula (layout rápido: 3 blocos + chips + sliders) ---------- */
+(function(){ const st=document.createElement('style'); st.textContent=
+ '.pe2{display:flex;flex-direction:column;gap:14px}'
+ +'.pe2-card{border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);padding:14px;display:flex;flex-direction:column;gap:14px}'
+ +'.pe2-title{margin:0;font-family:Inter,system-ui,sans-serif;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--accent-strong)}'
+ +'.pe2-chips{display:grid;gap:8px}.pe2-chips.c2{grid-template-columns:repeat(2,minmax(0,1fr))}.pe2-chips.c3{grid-template-columns:repeat(3,minmax(0,1fr))}'
+ +'.pe2-chips.wrap{display:flex;flex-wrap:wrap}'
+ +'.pe2-chip{position:relative;display:block;cursor:pointer;margin:0}'
+ +'.pe2-chip input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}'
+ +'.pe2-chip span{display:block;text-align:center;padding:10px 8px;border:1px solid var(--border);border-radius:12px;font-size:12.5px;font-weight:500;line-height:1.25;color:var(--ink-soft);background:var(--surface);transition:all .15s}'
+ +'.pe2-chip input:checked+span{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-strong);font-weight:600}'
+ +'.pe2-chip input:focus-visible+span{outline:2px solid var(--accent);outline-offset:1px}'
+ +'.pe2-chips.wrap .pe2-chip span{border-radius:99px;padding:7px 14px}'
+ +'.pe2-rh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;font-size:12px;font-weight:600;color:var(--ink-soft)}'
+ +'.pe2-val{font-size:15px;font-weight:700;color:var(--accent-strong);font-variant-numeric:tabular-nums}'
+ +'input[type=range].pe2-range{width:100%;height:8px;padding:0;border:0;border-radius:8px;background:var(--surface-2);-webkit-appearance:none;appearance:none;outline:none;accent-color:var(--accent)}'
+ +'input[type=range].pe2-range::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:24px;height:24px;border-radius:50%;background:var(--accent);border:2px solid var(--surface);box-shadow:0 1px 4px rgba(0,0,0,.3);cursor:pointer}'
+ +'input[type=range].pe2-range::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--accent);border:2px solid var(--surface);box-shadow:0 1px 4px rgba(0,0,0,.3);cursor:pointer}'
+ +'.pe2-ends{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-top:4px}'
+ +'.pe2-arrive{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}@media(max-width:480px){.pe2-arrive{grid-template-columns:1fr}}';
+ document.head.appendChild(st); })();
+
+const PIL_APAR_LBL={REF:'Reformer',CAD:'Cadillac',CHR:'Chair',BAR:'Barrel',MAT:'Solo (Mat)',AC:'Acessórios'};
+const PIL_CHEGADA=[['Bem / Sem queixas','😊 Bem'],['Cansado(a)','🥱 Cansado'],['Com dor','😣 Com dor']];
+const PIL_EXEC=[['Excelente controle','Excelente controle'],['Boa evolução','Boa evolução'],['Dificuldade coordenação','Dif. coordenação'],['Compensações','Compensações']];
+
+function pe2Radio(o,k,opts,cols,defv){
+  const cur=pfv(o,k)||defv||'';
+  return '<div class="pe2-chips c'+cols+'">'+opts.map(x=>`<label class="pe2-chip"><input type="radio" name="r_${k}" data-k="${k}" value="${escapeHtml(x[0])}" ${String(cur)===String(x[0])?'checked':''}/><span>${escapeHtml(x[1])}</span></label>`).join('')+'</div>';
+}
+function pe2Multi(o,k,opts){
+  const sel=pfGet(o,k)||[];
+  return '<div class="pe2-chips wrap">'+opts.map(x=>`<label class="pe2-chip"><input type="checkbox" data-k="${k}" data-multi value="${escapeHtml(x[0])}" ${sel.includes(x[0])?'checked':''}/><span>${escapeHtml(x[1])}</span></label>`).join('')+'</div>';
+}
+function pe2Range(o,k,label,def,ends){
+  const raw=pfGet(o,k); const nul=(raw==null||raw==='');
+  const v=nul?def:raw;
+  return `<div><div class="pe2-rh"><span>${label}</span><span class="pe2-val" data-pe2v="${k}">${v}</span></div>`
+   +`<input class="pe2-range" type="range" min="0" max="10" step="1" value="${v}" data-k="${k}" ${(o.id&&nul)?'data-nul="1"':''}/>`
+   +(ends?`<div class="pe2-ends"><span>${ends[0]}</span><span>${ends[1]}</span></div>`:'')+'</div>';
+}
 function pilEvolForm(sv,studentId,after){
   sv=sv||{}; const d=pilD(); const prof=pilProf(); const photos=(sv.photos||[]).slice();
   const sid0=sv.studentId||studentId; const now=new Date();
   const o=sv.id?sv:{date:todayISO(),time:String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'),presenca:'presenca',profissional:prof.n||'',crefito:prof.c||''};
   const students=d.pilatesStudents.slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','pt-BR'));
-  const eva=[0,1,2,3,4,5,6,7,8,9,10].map(String);
-  openModal(`<div class="modal-head"><h3>${sv.id?'Editar sessão':'Nova sessão · evolução'}</h3><button class="btn btn-ghost icon-btn" data-close-modal>${icon('close')}</button></div><div class="modal-body">
-    <div class="field"><label>Aluno</label><select id="ps-stu" ${sv.id?'disabled':''}><option value="">Escolha o aluno…</option>${students.map(s=>`<option value="${s.id}" ${s.id===sid0?'selected':''}>${escapeHtml(s.name)}</option>`).join('')}</select></div>
-    <div id="ps-attn"></div>
-    ${pfRow(pfText(o,'date','Data','','date'),pfText(o,'time','Hora','','time'))}
-    ${pfRadio(o,'presenca','Frequência',Object.keys(PIL_PRES).map(k=>[k,PIL_PRES[k]]))}
-    ${pfRow(pfSel(o,'evaPre','EVA antes (0-10)',eva),pfSel(o,'evaPost','EVA depois (0-10)',eva))}
-    ${pfArea(o,'estado','Estado inicial / queixa do dia',null,52)}
-    ${pfChecks(o,'aparelhos','Aparelhos utilizados',PIL_EQUIP.map(x=>x))}
-    <div class="muted" style="font-size:11.5px;margin-top:-6px">REF = Reformer · CAD = Cadillac · CHR = Wunda Chair · BAR = Ladder Barrel · MAT = Solo · AC = Acessórios</div>
-    ${pfArea(o,'conduta','Conduta aplicada (aparelhos, molas, repetições)','Ex.: MAT: mobilidade pélvica (2x8). REF: footwork (2V+1A, 3x10)…',84)}
-    ${pfRadio(o,'fmd','Resposta de carga',[['F','Fácil (progredir)'],['M','Moderado (manter)'],['D','Difícil (adaptar/regredir)']])}
-    ${pfArea(o,'resposta','Resposta terapêutica / ocorrências',null,52)}
-    ${pfArea(o,'proxima','Planejamento / progressão da próxima sessão',null,52)}
-    ${pfSel(o,'decisao','Decisão clínica do ciclo (opcional)',PIL_DECISAO)}
-    ${pfRow(pfText(o,'profissional','Professora / fisioterapeuta responsável'),pfText(o,'crefito','CREFITO'))}
-    ${photoSectionHtml(photos).replace('Fotos da avaliação','Fotos da sessão (opcional)')}
-    <p class="err" id="ps-err"></p></div>
-    <div class="modal-foot">${sv.id?'<button class="btn btn-danger" id="ps-del" style="margin-right:auto">Excluir</button>':''}<button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="ps-save">Salvar</button></div>`,
+  const nextNum=sid=>sid?(d.pilatesEvolutions.filter(e=>e.studentId===sid).length+1):'';
+  openModal(`<div class="modal-head"><h3>${sv.id?'Editar evolução':'Evolução pós-aula'}</h3><button class="btn btn-ghost icon-btn" data-close-modal>${icon('close')}</button></div><div class="modal-body"><div class="pe2">
+    <section class="pe2-card"><h4 class="pe2-title">1. Aluno e sessão</h4>
+      <div class="field"><label>Aluno</label><select id="ps-stu" ${sv.id?'disabled':''}><option value="">Escolha o aluno…</option>${students.map(s=>`<option value="${s.id}" ${s.id===sid0?'selected':''}>${escapeHtml(s.name)}</option>`).join('')}</select></div>
+      <div id="ps-attn"></div>
+      <div class="pe2-arrive">${pfText(o,'date','Data','','date')}${pfText(o,'aulaNum','Aula nº','12','number')}</div>
+      ${pfText(o,'time','Hora','','time')}
+      <div class="field"><label>Frequência</label>${pe2Radio(o,'presenca',Object.keys(PIL_PRES).map(k=>[k,PIL_PRES[k]]),2)}</div>
+      <div class="field"><label>Como chegou hoje?</label>${pe2Radio(o,'chegada',PIL_CHEGADA,3,'Bem / Sem queixas')}</div>
+      ${pe2Range(o,'evaPre','Dor inicial (EVA 0–10)',0,['sem dor','insuportável'])}
+      ${pfText(o,'estado','Queixa do dia (opcional)','Ex.: dor lombar ao acordar…')}
+    </section>
+    <section class="pe2-card"><h4 class="pe2-title">2. Aparelhos e exercícios</h4>
+      <div class="field"><label>Aparelhos utilizados</label>${pe2Multi(o,'aparelhos',PIL_EQUIP.map(c=>[c,PIL_APAR_LBL[c]||c]))}</div>
+      ${pfArea(o,'conduta','Principais exercícios e molas','Ex.: Footwork (2V), Swan (1A), Teaser…',64)}
+    </section>
+    <section class="pe2-card"><h4 class="pe2-title">3. Resposta pós-aula</h4>
+      <div class="field"><label>Execução e controle</label>${pe2Radio(o,'execucao',PIL_EXEC,2,'Excelente controle')}</div>
+      <div class="field"><label>Resposta de carga</label>${pe2Radio(o,'fmd',[['F','Fácil · progredir'],['M','Moderado · manter'],['D','Difícil · adaptar']],3)}</div>
+      ${pe2Range(o,'borg','Esforço percebido (Borg 0–10)',5,['repouso','máximo'])}
+      ${pe2Range(o,'evaPost','Dor final pós-aula (EVA 0–10)',0,['sem dor','insuportável'])}
+      ${pfText(o,'proxima','Conduta para a próxima aula','Ex.: Progredir carga no Reformer…')}
+    </section>
+    ${pfSec('Mais detalhes (opcional)',
+      pfArea(o,'resposta','Resposta terapêutica / ocorrências',null,52)
+      +pfSel(o,'decisao','Decisão clínica do ciclo',PIL_DECISAO)
+      +pfRow(pfText(o,'profissional','Professora / fisioterapeuta responsável'),pfText(o,'crefito','CREFITO'))
+      +photoSectionHtml(photos).replace('Fotos da avaliação','Fotos da sessão (opcional)'),!!(sv.id&&(sv.resposta||sv.decisao||(sv.photos||[]).length)))}
+    <p class="err" id="ps-err"></p></div></div>
+    <div class="modal-foot">${sv.id?'<button class="btn btn-danger" id="ps-del" style="margin-right:auto">Excluir</button>':''}<button class="btn" data-close-modal>Cancelar</button><button class="btn" id="ps-copy" type="button">Copiar resumo</button><button class="btn btn-primary" id="ps-save">Salvar evolução</button></div>`,
   function(m){
     wirePhotoSection(m,photos); const q=s=>m.querySelector(s);
     pilTeacherSelect(m,'profissional','crefito');
     const attn=()=>{ q('#ps-attn').innerHTML=pilAttentionHtml(pilAttention(q('#ps-stu').value)); };
-    q('#ps-stu').addEventListener('change',attn); attn();
+    const numEl=q('[data-k="aulaNum"]'); let numTouched=!!numEl.value;
+    numEl.addEventListener('input',()=>{ numTouched=true; });
+    const suggest=()=>{ if(!sv.id&&!numTouched) numEl.value=nextNum(q('#ps-stu').value); };
+    q('#ps-stu').addEventListener('change',()=>{ attn(); suggest(); }); attn(); suggest();
+    m.querySelectorAll('input.pe2-range').forEach(r=>r.addEventListener('input',()=>{ r.dataset.touched='1'; const v=q('[data-pe2v="'+r.dataset.k+'"]'); if(v) v.textContent=r.value; }));
     if(sv.id) q('#ps-del').addEventListener('click',async()=>{ if(confirm('Excluir esta sessão?')){ await Store.remove('pilatesEvolutions',sv.id); closeModal(); showToast('Sessão excluída.'); } });
+    q('#ps-copy').addEventListener('click',()=>{
+      const f=pfCollect(m); const s=pilStudent(sv.id?sv.studentId:q('#ps-stu').value);
+      const ap=(f.aparelhos||[]).map(c=>PIL_APAR_LBL[c]||c).join(', ')||'Não informado';
+      const txt='*EVOLUÇÃO PILATES - '+fmtDate(f.date)+'*\n'
+        +'Aluno: '+(s?s.name:'Aluno sem nome')+' (Aula #'+(f.aulaNum||'-')+')\n'
+        +'Chegada: '+(f.chegada||'-')+' | Dor EVA: '+f.evaPre+' -> '+f.evaPost+'\n'
+        +'Aparelhos: '+ap+'\n'
+        +'Exercícios: '+(f.conduta||'-')+'\n'
+        +'Execução: '+(f.execucao||'-')+' | Borg: '+f.borg+'/10\n'
+        +'Próx. aula: '+(f.proxima||'-');
+      if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(()=>showToast('Resumo copiado!'),()=>showToast('Não foi possível copiar.'));
+      else showToast('Cópia não suportada neste navegador.');
+    });
     q('#ps-save').addEventListener('click',async()=>{
       const sid=sv.id?sv.studentId:q('#ps-stu').value; const s=pilStudent(sid); const obj=pfCollect(m);
       if(!s){ q('#ps-err').textContent='Escolha o aluno.'; return; }
       if(!obj.date){ q('#ps-err').textContent='Informe a data.'; return; }
       obj.studentId=sid; obj.studentName=s.name; obj.photos=photos.slice();
-      obj.evaPre=obj.evaPre===''?null:Number(obj.evaPre); obj.evaPost=obj.evaPost===''?null:Number(obj.evaPost);
+      ['evaPre','evaPost','borg'].forEach(k=>{ const el=q('[data-k="'+k+'"]'); obj[k]=(el.dataset.nul==='1'&&!el.dataset.touched)?null:Number(el.value); });
+      obj.aulaNum=obj.aulaNum===''?null:Number(obj.aulaNum);
       if(photos.reduce((t,p)=>t+p.length,0)>700000){ q('#ps-err').textContent='As fotos passaram do limite de tamanho. Remova alguma.'; return; }
       pilSaveProf(obj.profissional,obj.crefito);
-      try{ if(sv.id) await Store.update('pilatesEvolutions',sv.id,obj); else await Store.add('pilatesEvolutions',obj); closeModal(); showToast('Sessão salva.'); if(after) after(sid); }
+      try{ if(sv.id) await Store.update('pilatesEvolutions',sv.id,obj); else await Store.add('pilatesEvolutions',obj); closeModal(); showToast('Evolução salva.'); if(after) after(sid); }
       catch(e){ q('#ps-err').textContent='Não foi possível salvar: '+(e.code||e.message); }
     });
   },{wide:true});
@@ -7879,11 +7949,11 @@ function pilRecStudent(root,actions){
     const ss=pilSessSeries(sess), mo=pilAttMonthly(att);
     const fmd={F:0,M:0,D:0}; sess.forEach(e=>{ if(fmd[e.fmd]!=null) fmd[e.fmd]++; });
     const cols=[
-      {key:'n',label:'Nº',val:e=>numOf[e.id]||0,html:e=>numOf[e.id]||''},
+      {key:'n',label:'Nº',val:e=>e.aulaNum||numOf[e.id]||0,html:e=>e.aulaNum||numOf[e.id]||''},
       {key:'date',label:'Data / hora',val:e=>(e.date||'')+(e.time||''),html:e=>escapeHtml(fmtDate(e.date))+'<div class="muted" style="font-size:11.5px">'+escapeHtml(e.time||'')+(e.aulaKey?' · aula':'')+'</div>'},
       {key:'pres',label:'Freq.',val:e=>e.presenca||'',html:e=>e.presenca?'<span class="badge '+(pilIsPres(e.presenca)?'good':'warn')+'">'+escapeHtml(PIL_ATT_LBL[e.presenca]||PIL_PRES[e.presenca]||e.presenca)+'</span>':'—'},
       {key:'pre',label:'EVA antes',val:e=>e.evaPre==null?-1:e.evaPre,html:e=>e.evaPre==null?'—':e.evaPre},
-      {key:'cond',label:'Conduta',val:e=>e.conduta||'',html:e=>'<div style="max-width:300px;white-space:normal">'+escapeHtml(e.conduta||e.estado||'—')+'</div>'+(e.aparelhos&&e.aparelhos.length?'<div class="muted" style="font-size:11px">'+escapeHtml(e.aparelhos.join(' · '))+'</div>':'')},
+      {key:'cond',label:'Conduta',val:e=>e.conduta||'',html:e=>'<div style="max-width:300px;white-space:normal">'+escapeHtml(e.conduta||e.estado||'—')+'</div>'+(e.aparelhos&&e.aparelhos.length?'<div class="muted" style="font-size:11px">'+escapeHtml(e.aparelhos.map(c=>(typeof PIL_APAR_LBL!=='undefined'&&PIL_APAR_LBL[c])||c).join(' · '))+'</div>':'')+((e.execucao||e.borg!=null||e.chegada)?'<div class="muted" style="font-size:11px">'+escapeHtml([e.chegada?'Chegou: '+e.chegada:'',e.execucao||'',e.borg!=null?'Borg '+e.borg+'/10':''].filter(Boolean).join(' · '))+'</div>':'')},
       {key:'post',label:'EVA depois',val:e=>e.evaPost==null?-1:e.evaPost,html:e=>e.evaPost==null?'—':e.evaPost},
       {key:'fmd',label:'Carga',val:e=>e.fmd||'',html:e=>e.fmd?'<span class="badge muted">'+e.fmd+'</span>':'—'},
       {key:'prox',label:'Próxima sessão',val:e=>e.proxima||'',html:e=>'<div style="max-width:220px;white-space:normal">'+escapeHtml(e.proxima||'—')+'</div>'},
