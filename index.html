@@ -7738,6 +7738,36 @@ function pe2Range(o,k,label,def,ends){
    +`<input class="pe2-range" type="range" min="0" max="10" step="1" value="${v}" data-k="${k}" ${(o.id&&nul)?'data-nul="1"':''}/>`
    +(ends?`<div class="pe2-ends"><span>${ends[0]}</span><span>${ends[1]}</span></div>`:'')+'</div>';
 }
+/* ---- bloco de evolução por aluno dentro de "Registrar aula" (mesmo layout da ficha de evolução) ---- */
+function pe2LRadio(id,k,opts,cols,cur){
+  return '<div class="pe2-chips c'+cols+'">'+opts.map(x=>`<label class="pe2-chip"><input type="radio" name="lr_${id}_${k}" data-ev="${id}.${k}" value="${escapeHtml(x[0])}" ${String(cur||'')===String(x[0])?'checked':''}/><span>${escapeHtml(x[1])}</span></label>`).join('')+'</div>';
+}
+function pe2LRange(id,k,label,def,ends,val){
+  const has=(val!=null&&val!==''); const v=has?val:def;
+  return `<div><div class="pe2-rh"><span>${label}</span><span class="pe2-val" data-pe2lv="${id}.${k}">${has?v:'—'}</span></div>`
+   +`<input class="pe2-range" type="range" min="0" max="10" step="1" value="${v}" data-ev="${id}.${k}" ${has?'data-has="1"':''} oninput="this.dataset.touched='1';var s=this.parentNode.querySelector('[data-pe2lv]');if(s)s.textContent=this.value"/>`
+   +(ends?`<div class="pe2-ends"><span>${ends[0]}</span><span>${ends[1]}</span></div>`:'')+'</div>';
+}
+function pe2LessonBlock(id,e){
+  const ap=e.aparelhos||[];
+  return `<div class="field"><label>Como chegou hoje?</label>${pe2LRadio(id,'chegada',PIL_CHEGADA,3,e.chegada)}</div>`
+   +pe2LRange(id,'evaPre','Dor inicial (EVA 0–10)',0,['sem dor','insuportável'],e.evaPre)
+   +`<div class="field"><label>Aparelhos utilizados</label><div class="pe2-chips wrap">${PIL_EQUIP.map(c=>`<label class="pe2-chip"><input type="checkbox" data-ev="${id}.aparelhos" data-multi value="${c}" ${ap.includes(c)?'checked':''}/><span>${escapeHtml(PIL_APAR_LBL[c]||c)}</span></label>`).join('')}</div></div>`
+   +`<div class="field"><label>Principais exercícios e molas</label><textarea data-ev="${id}.conduta" style="min-height:56px" placeholder="Ex.: Footwork (2V), Swan (1A), Teaser…">${escapeHtml(e.conduta||'')}</textarea></div>`
+   +`<div class="field"><label>Execução e controle</label>${pe2LRadio(id,'execucao',PIL_EXEC,2,e.execucao)}</div>`
+   +`<div class="field"><label>Resposta de carga</label>${pe2LRadio(id,'fmd',[['F','Fácil · progredir'],['M','Moderado · manter'],['D','Difícil · adaptar']],3,e.fmd)}</div>`
+   +pe2LRange(id,'borg','Esforço percebido (Borg 0–10)',5,['repouso','máximo'],e.borg)
+   +pe2LRange(id,'evaPost','Dor final pós-aula (EVA 0–10)',0,['sem dor','insuportável'],e.evaPost)
+   +`<div class="field"><label>Conduta para a próxima aula</label><input data-ev="${id}.proxima" value="${escapeHtml(e.proxima||'')}" placeholder="Ex.: Progredir carga no Reformer…"/></div>`;
+}
+function pe2Filled(e){ return !!(e&&(e.evaPre!=null||e.evaPost!=null||e.borg!=null||e.conduta||e.chegada||e.execucao||e.fmd||e.proxima||(e.aparelhos&&e.aparelhos.length))); }
+function pe2LessonCollect(q,id){
+  const one=k=>{ const el=q('[data-ev="'+id+'.'+k+'"]'); return el?el.value.trim():''; };
+  const rad=k=>{ const el=q('[data-ev="'+id+'.'+k+'"]:checked'); return el?el.value:''; };
+  const num=k=>{ const el=q('[data-ev="'+id+'.'+k+'"]'); return (el&&(el.dataset.has||el.dataset.touched))?Number(el.value):null; };
+  const ap=Array.from(document.querySelectorAll('[data-ev="'+id+'.aparelhos"]:checked')).map(x=>x.value);
+  return {chegada:rad('chegada'),evaPre:num('evaPre'),evaPost:num('evaPost'),borg:num('borg'),aparelhos:ap,conduta:one('conduta'),execucao:rad('execucao'),fmd:rad('fmd'),proxima:one('proxima')};
+}
 function pilEvolForm(sv,studentId,after){
   sv=sv||{}; const d=pilD(); const prof=pilProf(); const photos=(sv.photos||[]).slice();
   const sid0=sv.studentId||studentId; const now=new Date();
@@ -8161,9 +8191,7 @@ function pilLessonForm(cid,date,lesson){
   const row=r=>{ const a=att[r.id]||{}; const cur=a.s==='reposicao'?'presenca':(a.s||''); const e=evo[r.id]||{}; const attn=pilAttentionHtml(pilAttention(r.id));
     return `<div style="border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--surface)" data-row="${r.id}"><div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div style="font-weight:700;color:var(--ink)">${escapeHtml(r.name)} ${r.mk?'<span class="badge warn">Reposição</span>':''}</div>
       <select data-st="${r.id}" style="width:auto;min-width:190px">${opts.map(o=>`<option value="${o[0]}" ${cur===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div>
-      <details style="margin-top:8px"><summary class="muted" style="cursor:pointer;font-size:12.5px">Evolução do aluno nesta aula${(e.evaPre!=null||e.evaPost!=null||e.conduta)?' ✓':''}</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">${attn}
-      <div class="field-row"><div class="field"><label>EVA antes</label><select data-ev="${r.id}.evaPre">${eva.map(v=>`<option ${String(e.evaPre==null?'':e.evaPre)===v?'selected':''}>${v}</option>`).join('')}</select></div><div class="field"><label>EVA depois</label><select data-ev="${r.id}.evaPost">${eva.map(v=>`<option ${String(e.evaPost==null?'':e.evaPost)===v?'selected':''}>${v}</option>`).join('')}</select></div><div class="field"><label>Carga</label><select data-ev="${r.id}.fmd"><option value="">—</option>${Object.keys(PIL_FMD).map(k=>`<option value="${k}" ${e.fmd===k?'selected':''}>${k} · ${PIL_FMD[k]}</option>`).join('')}</select></div></div>
-      <div class="field"><label>Conduta / observação do aluno</label><textarea data-ev="${r.id}.conduta" style="min-height:48px" placeholder="Aparelhos, molas, repetições, resposta, progressão…">${escapeHtml(e.conduta||'')}</textarea></div></div></details></div>`; };
+      <details style="margin-top:8px"><summary class="muted" style="cursor:pointer;font-size:12.5px">Evolução do aluno nesta aula${pe2Filled(e)?' ✓':''}</summary><div class="pe2" style="margin-top:8px">${attn}${pe2LessonBlock(r.id,e)}</div></details></div>`; };
   const visHtml=()=>vis.map((v,i)=>`<div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:center;margin-bottom:6px"><input data-vi="${i}.n" placeholder="Nome do visitante" value="${escapeHtml(v.n||'')}"/><input data-vi="${i}.t" placeholder="Telefone" value="${escapeHtml(v.t||'')}"/><button type="button" class="btn btn-ghost icon-btn" data-vrm="${i}">${icon('close')}</button><input data-vi="${i}.o" placeholder="Observação (como conheceu, interesse…)" value="${escapeHtml(v.o||'')}" style="grid-column:1/-1"/></div>`).join('')||'<div class="muted" style="font-size:12.5px">Nenhum visitante.</div>';
   openModal(`<div class="modal-head"><h3>${escapeHtml(pilClassLbl(c))} · ${fmtDate(date)}</h3><button class="btn btn-ghost icon-btn" data-close-modal>${icon('close')}</button></div><div class="modal-body">
     ${pfSec('Cabeçalho da aula',pfRow(pfText(L,'instructor','Professora / instrutora'),pfText(L,'crefito','CREFITO'))+pfSel(L,'rating','Como foi a aula (1 a 5)',[['1','1 · difícil'],['2','2'],['3','3 · regular'],['4','4'],['5','5 · ótima']]),true)}
@@ -8193,10 +8221,9 @@ function pilLessonForm(cid,date,lesson){
         let lid=L.id; if(lid) await Store.update('pilatesLessons',lid,obj); else lid=await Store.add('pilatesLessons',obj);
         const key=cid+'|'+date;
         for(const r of roster){
-          const get=k=>{ const el=q('[data-ev="'+r.id+'.'+k+'"]'); return el?el.value.trim():''; };
-          const pre=get('evaPre'), post=get('evaPost'), fmd=get('fmd'), cond=get('conduta'); const a=newAtt[r.id];
-          const ex=evo[r.id]; if(!(pre||post||fmd||cond)&&!ex) continue;
-          const rec={studentId:r.id,studentName:r.name,date,time:c.time||'',aulaKey:key,classId:cid,presenca:a?a.s:'',evaPre:pre===''?null:Number(pre),evaPost:post===''?null:Number(post),fmd,conduta:cond,profissional:obj.instructor,crefito:obj.crefito};
+          const ev=pe2LessonCollect(q,r.id); const a=newAtt[r.id];
+          const ex=evo[r.id]; if(!pe2Filled(ev)&&!ex) continue;
+          const rec={studentId:r.id,studentName:r.name,date,time:c.time||'',aulaKey:key,classId:cid,presenca:a?a.s:'',evaPre:ev.evaPre,evaPost:ev.evaPost,fmd:ev.fmd,conduta:ev.conduta,chegada:ev.chegada,aparelhos:ev.aparelhos,execucao:ev.execucao,borg:ev.borg,proxima:ev.proxima,profissional:obj.instructor,crefito:obj.crefito};
           if(ex) await Store.update('pilatesEvolutions',ex.id,rec); else await Store.add('pilatesEvolutions',rec);
         }
         for(const r of roster){ if(r.mk&&newAtt[r.id]&&newAtt[r.id].s==='reposicao'){ const mk=d.pilatesMakeups.find(x=>x.id===r.mk); if(mk&&mk.status!=='realizada') await Store.update('pilatesMakeups',mk.id,{status:'realizada',doneDate:date}); } }
