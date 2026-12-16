@@ -7703,13 +7703,14 @@ function pilAttentionHtml(a){
  +'.pe2-card{border:1px solid var(--border);border-radius:var(--radius);background:var(--surface);padding:14px;display:flex;flex-direction:column;gap:14px}'
  +'.pe2-title{margin:0;font-family:Inter,system-ui,sans-serif;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--accent-strong)}'
  +'.pe2-chips{display:grid;gap:8px}.pe2-chips.c2{grid-template-columns:repeat(2,minmax(0,1fr))}.pe2-chips.c3{grid-template-columns:repeat(3,minmax(0,1fr))}'
- +'.pe2-chips.wrap{display:flex;flex-wrap:wrap}'
- +'.pe2-chip{position:relative;display:block;cursor:pointer;margin:0}'
+ +'.pe2-chips.wrap{grid-template-columns:repeat(3,minmax(0,1fr))}@media(min-width:640px){.pe2-chips.wrap{grid-template-columns:repeat(4,minmax(0,1fr))}}'
+ +'.pe2-chip{position:relative;display:flex;cursor:pointer;margin:0;min-width:0}'
  +'.pe2-chip input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}'
- +'.pe2-chip span{display:block;text-align:center;padding:10px 8px;border:1px solid var(--border);border-radius:12px;font-size:12.5px;font-weight:500;line-height:1.25;color:var(--ink-soft);background:var(--surface);transition:all .15s}'
+ +'.pe2-chip span{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;box-sizing:border-box;min-height:52px;text-align:center;padding:6px 4px;border:1px solid var(--border);border-radius:12px;font-size:12.5px;font-weight:500;line-height:1.25;color:var(--ink-soft);background:var(--surface);transition:all .15s}'
  +'.pe2-chip input:checked+span{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-strong);font-weight:600}'
  +'.pe2-chip input:focus-visible+span{outline:2px solid var(--accent);outline-offset:1px}'
- +'.pe2-chips.wrap .pe2-chip span{border-radius:99px;padding:7px 14px}'
+ +'@media(max-width:639px){.pe2-chips.wrap .pe2-chip:last-child:nth-child(3n+1){grid-column:1/-1}}'
+ +'.pe2-chip span b{font-weight:inherit;font-size:13px;line-height:1.15}.pe2-chip span small{font-size:11px;font-weight:500;opacity:.85;line-height:1.15}'
  +'.pe2-rh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;font-size:12px;font-weight:600;color:var(--ink-soft)}'
  +'.pe2-val{font-size:15px;font-weight:700;color:var(--accent-strong);font-variant-numeric:tabular-nums}'
  +'input[type=range].pe2-range{width:100%;height:8px;padding:0;border:0;border-radius:8px;background:var(--surface-2);-webkit-appearance:none;appearance:none;outline:none;accent-color:var(--accent)}'
@@ -7720,18 +7721,19 @@ function pilAttentionHtml(a){
  document.head.appendChild(st); })();
 
 const PIL_APAR_LBL={REF:'Reformer',CAD:'Cadillac',CHR:'Chair',BAR:'Barrel',V12:'V12',MAT:'Solo (Mat)',AC:'Acessórios'};
+function pe2In(l,cols){ l=String(l==null?'':l); if(cols!==3) return escapeHtml(l); let a,b; if(l.indexOf(' · ')>0){ const p=l.split(' · '); a=p[0]; b=p.slice(1).join(' · '); } else { const m=l.match(/^(\S+)\s(.+)$/); if(!m) return escapeHtml(l); a=m[1]; b=m[2]; } return '<b>'+escapeHtml(a)+'</b><small>'+escapeHtml(b)+'</small>'; }
 const pe2Arr=v=>Array.isArray(v)?v:(v?[v]:[]);
-function pe2MultiG(o,k,opts,cols){ const sel=pe2Arr(pfGet(o,k)); return '<div class="pe2-chips c'+cols+'">'+opts.map(x=>`<label class="pe2-chip"><input type="checkbox" data-k="${k}" data-multi value="${escapeHtml(x[0])}" ${sel.includes(x[0])?'checked':''}/><span>${escapeHtml(x[1])}</span></label>`).join('')+'</div>'; }
+function pe2MultiG(o,k,opts,cols){ const sel=pe2Arr(pfGet(o,k)); return '<div class="pe2-chips c'+cols+'">'+opts.map(x=>`<label class="pe2-chip"><input type="checkbox" data-k="${k}" data-multi value="${escapeHtml(x[0])}" ${sel.includes(x[0])?'checked':''}/><span>${pe2In(x[1],cols)}</span></label>`).join('')+'</div>'; }
 const PIL_CHEGADA=[['Bem / Sem queixas','😊 Bem'],['Cansado(a)','🥱 Cansado'],['Com dor','😣 Com dor']];
 const PIL_EXEC=[['Excelente controle','Excelente controle'],['Boa evolução','Boa evolução'],['Dificuldade coordenação','Dif. coordenação'],['Compensações','Compensações']];
 
 function pe2Radio(o,k,opts,cols,defv){
   const cur=pfv(o,k)||defv||'';
-  return '<div class="pe2-chips c'+cols+'">'+opts.map(x=>`<label class="pe2-chip"><input type="radio" name="r_${k}" data-k="${k}" value="${escapeHtml(x[0])}" ${String(cur)===String(x[0])?'checked':''}/><span>${escapeHtml(x[1])}</span></label>`).join('')+'</div>';
+  return '<div class="pe2-chips c'+cols+'">'+opts.map(x=>`<label class="pe2-chip"><input type="radio" name="r_${k}" data-k="${k}" value="${escapeHtml(x[0])}" ${String(cur)===String(x[0])?'checked':''}/><span>${pe2In(x[1],cols)}</span></label>`).join('')+'</div>';
 }
 function pe2Multi(o,k,opts){
   const sel=pfGet(o,k)||[];
-  return '<div class="pe2-chips wrap">'+opts.map(x=>`<label class="pe2-chip"><input type="checkbox" data-k="${k}" data-multi value="${escapeHtml(x[0])}" ${sel.includes(x[0])?'checked':''}/><span>${escapeHtml(x[1])}</span></label>`).join('')+'</div>';
+  return '<div class="pe2-chips wrap">'+opts.map(x=>`<label class="pe2-chip"><input type="checkbox" data-k="${k}" data-multi value="${escapeHtml(x[0])}" ${sel.includes(x[0])?'checked':''}/><span>${pe2In(x[1],0)}</span></label>`).join('')+'</div>';
 }
 function pe2Range(o,k,label,def,ends){
   const raw=pfGet(o,k); const nul=(raw==null||raw==='');
@@ -7742,7 +7744,7 @@ function pe2Range(o,k,label,def,ends){
 }
 /* ---- bloco de evolução por aluno dentro de "Registrar aula" (mesmo layout da ficha de evolução) ---- */
 function pe2LRadio(id,k,opts,cols,cur){
-  return '<div class="pe2-chips c'+cols+'">'+opts.map(x=>`<label class="pe2-chip"><input type="radio" name="lr_${id}_${k}" data-ev="${id}.${k}" value="${escapeHtml(x[0])}" ${String(cur||'')===String(x[0])?'checked':''}/><span>${escapeHtml(x[1])}</span></label>`).join('')+'</div>';
+  return '<div class="pe2-chips c'+cols+'">'+opts.map(x=>`<label class="pe2-chip"><input type="radio" name="lr_${id}_${k}" data-ev="${id}.${k}" value="${escapeHtml(x[0])}" ${String(cur||'')===String(x[0])?'checked':''}/><span>${pe2In(x[1],cols)}</span></label>`).join('')+'</div>';
 }
 function pe2LRange(id,k,label,def,ends,val){
   const has=(val!=null&&val!==''); const v=has?val:def;
@@ -7752,11 +7754,11 @@ function pe2LRange(id,k,label,def,ends,val){
 }
 function pe2LessonBlock(id,e){
   const ap=e.aparelhos||[];
-  return `<div class="field"><label>Como chegou hoje?</label><div class="pe2-chips c3">${PIL_CHEGADA.map(x=>`<label class="pe2-chip"><input type="checkbox" data-ev="${id}.chegada" data-multi value="${escapeHtml(x[0])}" ${pe2Arr(e.chegada).includes(x[0])?'checked':''}/><span>${escapeHtml(x[1])}</span></label>`).join('')}</div></div>`
+  return `<div class="field"><label>Como chegou hoje?</label><div class="pe2-chips c3">${PIL_CHEGADA.map(x=>`<label class="pe2-chip"><input type="checkbox" data-ev="${id}.chegada" data-multi value="${escapeHtml(x[0])}" ${pe2Arr(e.chegada).includes(x[0])?'checked':''}/><span>${pe2In(x[1],3)}</span></label>`).join('')}</div></div>`
    +pe2LRange(id,'evaPre','Dor inicial (EVA 0–10)',0,['sem dor','insuportável'],e.evaPre)
    +`<div class="field"><label>Aparelhos utilizados</label><div class="pe2-chips wrap">${PIL_EQUIP.map(c=>`<label class="pe2-chip"><input type="checkbox" data-ev="${id}.aparelhos" data-multi value="${c}" ${ap.includes(c)?'checked':''}/><span>${escapeHtml(PIL_APAR_LBL[c]||c)}</span></label>`).join('')}</div></div>`
    +`<div class="field"><label>Principais exercícios e molas</label><textarea data-ev="${id}.conduta" style="min-height:56px" placeholder="Ex.: Footwork (2V), Swan (1A), Teaser…">${escapeHtml(e.conduta||'')}</textarea></div>`
-   +`<div class="field"><label>Execução e controle</label><div class="pe2-chips c2">${PIL_EXEC.map(x=>`<label class="pe2-chip"><input type="checkbox" data-ev="${id}.execucao" data-multi value="${escapeHtml(x[0])}" ${pe2Arr(e.execucao).includes(x[0])?'checked':''}/><span>${escapeHtml(x[1])}</span></label>`).join('')}</div></div>`
+   +`<div class="field"><label>Execução e controle</label><div class="pe2-chips c2">${PIL_EXEC.map(x=>`<label class="pe2-chip"><input type="checkbox" data-ev="${id}.execucao" data-multi value="${escapeHtml(x[0])}" ${pe2Arr(e.execucao).includes(x[0])?'checked':''}/><span>${pe2In(x[1],2)}</span></label>`).join('')}</div></div>`
    +`<div class="field"><label>Resposta de carga</label>${pe2LRadio(id,'fmd',[['F','Fácil · progredir'],['M','Moderado · manter'],['D','Difícil · adaptar']],3,e.fmd)}</div>`
    +pe2LRange(id,'borg','Esforço percebido (Borg 0–10)',5,['repouso','máximo'],e.borg)
    +pe2LRange(id,'evaPost','Dor final pós-aula (EVA 0–10)',0,['sem dor','insuportável'],e.evaPost)
