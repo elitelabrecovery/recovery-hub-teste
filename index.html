@@ -1691,8 +1691,10 @@ function setSyncPill(mode){
 let currentTeamUser = null;
 let __teamUserUnsub = null;
 
+var __forcePwPromise = null; // o login e o onAuthStateChanged chamam juntos: só pode existir uma tela
 function showForcePasswordChange(){
-  return new Promise(function(resolve){
+  if(__forcePwPromise) return __forcePwPromise;
+  return __forcePwPromise = new Promise(function(resolve){
     var overlay = document.createElement('div');
     overlay.id = 'force-pw-gate';
     overlay.style.cssText = 'position:fixed;inset:0;background:var(--bg);z-index:700;display:flex;align-items:center;justify-content:center;padding:20px;';
@@ -1717,6 +1719,7 @@ function showForcePasswordChange(){
       }).then(function(){
         if(currentTeamUser) currentTeamUser.mustChangePassword=false;
         overlay.remove();
+        __forcePwPromise = null;
         resolve();
       }).catch(function(e){
         btn.disabled=false;
