@@ -634,7 +634,7 @@ html.clean .card{border-radius:14px;}
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.11-v · visual clean (alternável), ajustes mobile</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.21 · relatórios, feriados, créditos, experimentais</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -7195,25 +7195,28 @@ const pilStatusBadge=(on,a,i)=>'<span class="badge '+(on?'good':'muted')+'">'+(o
 
 const pilStSort={key:'name',dir:'asc'}, pilStPer={from:'',to:''};
 function pilStudents(root,actions){
-  actions.innerHTML='<button class="btn btn-primary" id="pil-new-student">'+icon('plus')+'<span>Novo aluno</span></button>';
+  actions.innerHTML='<button class="btn" id="pil-st-rep">'+icon('file')+'<span>Relatórios / imprimir</span></button> <button class="btn btn-primary" id="pil-new-student">'+icon('plus')+'<span>Novo aluno</span></button>';
   actions.querySelector('#pil-new-student').addEventListener('click',()=>pilStudentForm());
+  actions.querySelector('#pil-st-rep').addEventListener('click',()=>{ const f=pilStudents.status; pilRep.tab=f==='inativo'?'inativos':f==='pend'?'pend':'ativos'; pilRepSort.key=pilRep.tab==='pend'?'total':'name'; pilRepSort.dir=pilRep.tab==='pend'?'desc':'asc'; pilGo('pil_reports'); });
   pilStudents.q=pilStudents.q||''; pilStudents.status=pilStudents.status||'all';
-  const d=pilD();
+  const d=pilD(); const CR=pilCreditsAll();
   const cols=[
     {key:'name',label:'Aluno',val:s=>s.name||'',html:s=>'<span class="cell-strong">'+escapeHtml(s.name)+'</span><div class="muted" style="font-size:11.5px;font-weight:400">'+escapeHtml(s.phone||'')+'</div>'},
     {key:'plan',label:'Plano',val:s=>{const p=pilPlan(s.planId);return p?p.name:'';},html:s=>{const p=pilPlan(s.planId);return escapeHtml(p?p.name:'—');}},
     {key:'cls',label:'Turmas',val:s=>(s.classIds||[]).length,html:s=>escapeHtml((s.classIds||[]).map(id=>d.pilatesClasses.find(c=>c.id===id)).filter(Boolean).map(c=>PIL_DAYS[pilNum(c.weekday)].slice(0,3)+' '+(c.time||'')).join(', ')||'—')},
     {key:'price',label:'Valor',cls:'tnum',val:s=>pilStudentPrice(s),html:s=>fmtMoney(pilStudentPrice(s))},
+    {key:'pend',label:'Pendência',cls:'tnum',val:s=>pilStudentPending(s.id).total,html:s=>{const p=pilStudentPending(s.id);return p.n?'<span class="badge bad">'+fmtMoney(p.total)+' · '+p.n+'x</span>':'<span class="muted">—</span>';}},
+    {key:'cred',label:'Créditos',val:s=>(CR[s.id]||[]).length,html:s=>(CR[s.id]||[]).length?'<span class="badge warn">'+(CR[s.id]||[]).length+'</span>':'<span class="muted">—</span>'},
     {key:'link',label:'Vínculo',val:s=>s.clientId?1:0,html:s=>s.clientId?'<span class="badge good">Também Recovery</span>':'<span class="badge muted">Só Pilates</span>'},
     {key:'created',label:'Cadastro',val:s=>(s.createdAt||'').slice(0,10),html:s=>escapeHtml(s.createdAt?fmtDate(s.createdAt.slice(0,10)):'—')},
     {key:'status',label:'Status',val:s=>s.status==='inativo'?0:1,html:s=>pilStatusBadge(s.status!=='inativo','Ativo','Inativo')},
     {html:s=>'<div class="row-actions"><button class="btn btn-sm btn-ghost" data-rec="'+s.id+'">Ficha</button>'+(s.clientId?'':'<button class="btn btn-sm btn-ghost" data-mkcl="'+s.id+'" title="Criar este aluno como cliente do Recovery">+ Recovery</button>')+'<button class="btn btn-ghost icon-btn" data-edit="'+s.id+'" title="Editar">'+icon('edit')+'</button></div>'}];
   root.innerHTML=pilPeriodHTML(pilStPer,'data de cadastro')
-    +'<div class="card" style="margin-bottom:14px"><div class="card-body tight" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><input id="pst-q" type="search" placeholder="Buscar aluno por nome ou telefone" value="'+escapeHtml(pilStudents.q)+'" style="max-width:300px"/>'+pilChips([['all','Todos'],['ativo','Ativos'],['inativo','Inativos']],pilStudents.status,'sf')+'<span class="muted" id="pst-count" style="font-size:12px"></span></div></div>'
+    +'<div class="card" style="margin-bottom:14px"><div class="card-body tight" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><input id="pst-q" type="search" placeholder="Buscar aluno por nome ou telefone" value="'+escapeHtml(pilStudents.q)+'" style="max-width:300px"/>'+pilChips([['all','Todos'],['ativo','Ativos'],['inativo','Inativos'],['pend','Com pendência'],['credito','Com crédito de reposição'],['semturma','Sem turma']],pilStudents.status,'sf')+'<span class="muted" id="pst-count" style="font-size:12px"></span></div></div>'
     +'<div class="card"><div class="card-body tight" id="pst-table"></div></div>';
   function paint(){
     const q=normalizeSearch(pilStudents.q);
-    const list=d.pilatesStudents.filter(s=>(pilStudents.status==='all'||(pilStudents.status==='inativo')===(s.status==='inativo'))
+    const list=d.pilatesStudents.filter(s=>pilStFilter(s,pilStudents.status)
       &&(!(pilStPer.from||pilStPer.to)||pilInRange((s.createdAt||'').slice(0,10),pilStPer))
       &&(!q||normalizeSearch((s.name||'')+' '+(s.phone||'')).includes(q)));
     root.querySelector('#pst-count').textContent=list.length+' aluno(s)';
@@ -7373,6 +7376,7 @@ function pilClasses(root,actions){
   const cols=[
     {key:'day',label:'Dia',val:c=>pilNum(c.weekday)*10000+((c.time||'').replace(':','')|0),html:c=>PIL_DAYS[pilNum(c.weekday)]},
     {key:'time',label:'Horário',cls:'cell-strong',val:c=>c.time||'',html:c=>escapeHtml(c.time||'')},
+    {key:'dur',label:'Duração',val:c=>pilClassDur(c),html:c=>pilClassDur(c)+' min'+(pilClassEnd(c)?'<div class="muted" style="font-size:11.5px">até '+pilClassEnd(c)+'</div>':'')},
     {key:'name',label:'Turma',val:c=>c.name||'',html:c=>escapeHtml(c.name||'')},
     {key:'ins',label:'Professora',val:c=>c.instructor||'',html:c=>escapeHtml(c.instructor||'—')},
     {key:'occ',label:'Vagas',val:c=>n(c)/(pilNum(c.capacity)||1),html:c=>'<span class="badge '+(n(c)>=pilNum(c.capacity)?'warn':'good')+'">'+n(c)+'/'+escapeHtml(c.capacity)+'</span>'},
@@ -7394,12 +7398,13 @@ function pilClassForm(c){
     + '<div class="field"><label>Nome</label><input id="pc-name" value="'+escapeHtml(c.name||'')+'" placeholder="Turma manhã"/></div>'
     + '<div class="field-row"><div class="field"><label>Dia da semana</label><select id="pc-day">'+PIL_DAYS.map((n,i)=>'<option value="'+i+'" '+(pilNum(c.weekday)===i?'selected':'')+'>'+n+'</option>').join('')+'</select></div><div class="field"><label>Horário</label><input id="pc-time" type="time" value="'+escapeHtml(c.time||'')+'"/></div></div>'
     + '<div class="field-row"><div class="field"><label>Vagas</label><input id="pc-cap" type="number" min="1" value="'+escapeHtml(c.capacity||'6')+'"/></div><div class="field"><label>Professora</label><select id="pc-ins"><option value="">Selecione…</option>'+pilTeachers().filter(t=>t.active!==false||t.id===c.teacherId).map(t=>'<option value="'+t.id+'" '+((c.teacherId===t.id||(!c.teacherId&&c.instructor===t.name))?'selected':'')+'>'+escapeHtml(t.name)+'</option>').join('')+'</select></div></div>'
+    + '<div class="field-row"><div class="field"><label>Duração da aula (min)</label><input id="pc-dur" type="number" min="10" step="5" value="'+escapeHtml(c.duration||'50')+'"/></div><div class="field"></div></div>'
     + '<div class="field"><label>Status</label><select id="pc-active"><option value="1" '+(c.active!==false?'selected':'')+'>Ativa</option><option value="0" '+(c.active===false?'selected':'')+'>Inativa</option></select></div>'
     + '<p class="err" id="pc-err"></p></div><div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="pc-save">Salvar</button></div>',
     function(m){ m.querySelector('#pc-save').addEventListener('click', async ()=>{
       const name=m.querySelector('#pc-name').value.trim(), time=m.querySelector('#pc-time').value;
       if(!name||!time){ m.querySelector('#pc-err').textContent='Informe nome e horário.'; return; }
-      const obj={name,time,weekday:pilNum(m.querySelector('#pc-day').value),capacity:pilNum(m.querySelector('#pc-cap').value)||6,instructor:((pilD().pilatesTeachers.find(x=>x.id===m.querySelector('#pc-ins').value)||{}).name)||'',teacherId:m.querySelector('#pc-ins').value||'',active:m.querySelector('#pc-active').value==='1'};
+      const obj={name,time,weekday:pilNum(m.querySelector('#pc-day').value),capacity:pilNum(m.querySelector('#pc-cap').value)||6,instructor:((pilD().pilatesTeachers.find(x=>x.id===m.querySelector('#pc-ins').value)||{}).name)||'',teacherId:m.querySelector('#pc-ins').value||'',duration:Math.max(10,pilNum(m.querySelector('#pc-dur').value)||50),active:m.querySelector('#pc-active').value==='1'};
       try{ if(c.id) await Store.update('pilatesClasses',c.id,obj); else await Store.add('pilatesClasses',obj); closeModal(); showToast('Turma salva.'); }
       catch(e){ m.querySelector('#pc-err').textContent='Não foi possível salvar: '+(e.code||e.message); }
     }); });
@@ -8463,6 +8468,461 @@ function pilTeacherForm(t){
     });
   });
 }
+
+/* ====================== PILATES · RELATÓRIOS, DURAÇÃO, CRÉDITOS, FERIADOS E EXPERIMENTAIS (21/12/2026) ====================== */
+/* Feriados e aulas experimentais ficam na coleção "settings" (docs com kind), então não exigem regra nova no Firestore. */
+const pilP2=n=>String(n).padStart(2,'0');
+const pilISO=dt=>dt.getFullYear()+'-'+pilP2(dt.getMonth()+1)+'-'+pilP2(dt.getDate());
+const pilAddDays=(iso,n)=>{ const dt=new Date(iso+'T12:00:00'); dt.setDate(dt.getDate()+n); return pilISO(dt); };
+const pilClassDur=c=>pilNum(c&&c.duration)||50;
+function pilClassEnd(c){ const t=(c&&c.time)||''; if(!/^\d{1,2}:\d{2}$/.test(t)) return ''; const a=t.split(':').map(Number), e=a[0]*60+a[1]+pilClassDur(c); return pilP2(Math.floor(e/60)%24)+':'+pilP2(e%60); }
+const pilGo=v=>{ currentView=v; renderNav(); renderView(); window.scrollTo(0,0); };
+
+/* ---------- pendências e créditos ---------- */
+function pilStudentPending(sid){
+  const today=todayISO();
+  const l=pilD().pilatesPayments.filter(p=>p.studentId===sid&&p.status!=='pago'&&p.dueDate&&p.dueDate<today);
+  return {n:l.length,total:l.reduce((t,p)=>t+pilNum(p.amount),0),since:l.map(p=>p.dueDate).sort()[0]||''};
+}
+function pilCreditsAll(){
+  const d=pilD(), used={};
+  (d.pilatesMakeups||[]).filter(m=>m.status!=='cancelada').forEach(m=>{ (used[m.studentId]=used[m.studentId]||new Set()).add((m.missDate||'')+'|'+(m.missClassId||'')); });
+  const by={};
+  pilAttRecords().forEach(a=>{
+    if(a.status!=='prevista'&&a.status!=='falta_just') return;
+    if(used[a.sid]&&used[a.sid].has(a.date+'|'+(a.classId||''))) return;
+    (by[a.sid]=by[a.sid]||[]).push(a);
+  });
+  Object.keys(by).forEach(k=>by[k].sort((a,b)=>b.date.localeCompare(a.date)));
+  return by;
+}
+function pilStFilter(s,f){
+  if(f==='all') return true;
+  if(f==='ativo') return s.status!=='inativo';
+  if(f==='inativo') return s.status==='inativo';
+  if(f==='pend') return pilStudentPending(s.id).n>0;
+  if(f==='credito') return (pilCreditsAll()[s.id]||[]).length>0;
+  if(f==='semturma') return s.status!=='inativo'&&!(s.classIds||[]).length;
+  return true;
+}
+
+/* ---------- impressão (iframe oculto) ---------- */
+function pilPrint(title,sub,head,rows,foot){
+  const css='body{font-family:Arial,Helvetica,sans-serif;color:#181512;margin:22px}h1{font-size:17px;margin:0}p{margin:4px 0 14px;color:#555;font-size:12px}table{border-collapse:collapse;width:100%;font-size:11.5px}th,td{border:1px solid #bbb;padding:5px 7px;text-align:left;vertical-align:top}th{background:#efebe6}tr{page-break-inside:avoid}';
+  const html='<!doctype html><html><head><meta charset="utf-8"><title>'+escapeHtml(title)+'</title><style>'+css+'</style></head><body><h1>Elite Lab · Pilates — '+escapeHtml(title)+'</h1><p>'+escapeHtml(sub)+' · gerado em '+fmtDate(todayISO())+' '+new Date().toTimeString().slice(0,5)+'</p><table><thead><tr>'+head.map(h=>'<th>'+escapeHtml(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+escapeHtml(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+(foot?'<p style="margin-top:12px">'+escapeHtml(foot)+'</p>':'')+'</body></html>';
+  const fr=document.createElement('iframe'); fr.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(fr);
+  const doc=fr.contentWindow.document; doc.open(); doc.write(html); doc.close();
+  setTimeout(()=>{ try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ showToast('Não foi possível abrir a impressão.'); } setTimeout(()=>fr.remove(),60000); },350);
+}
+
+/* ====================== RELATÓRIOS ====================== */
+const pilRep={tab:'ativos',q:'',cls:'all'}, pilRepPer={from:'',to:''}, pilRepSort={key:'name',dir:'asc'};
+const PIL_REP_TABS=[['ativos','Alunos ativos'],['inativos','Alunos inativos'],['pend','Com pendências'],['freq','Frequência e ausências']];
+function pilRepCol(key,label,val,txt,cls){ return {key,label,cls,val,txt,html:r=>escapeHtml(txt(r))}; }
+function pilRepBuild(tab){
+  const d=pilD(), today=todayISO();
+  const clsTxt=s=>(s.classIds||[]).map(id=>d.pilatesClasses.find(c=>c.id===id)).filter(Boolean).map(c=>PIL_DAYS[pilNum(c.weekday)].slice(0,3)+' '+(c.time||'')).join(', ')||'—';
+  const planTxt=s=>{ const p=pilPlan(s.planId); return p?p.name:'—'; };
+  const q=normalizeSearch(pilRep.q);
+  const byQ=s=>!q||normalizeSearch((s.name||'')+' '+(s.phone||'')).includes(q);
+  if(tab==='ativos'||tab==='inativos'){
+    const inat=tab==='inativos';
+    const rows=d.pilatesStudents.filter(s=>(s.status==='inativo')===inat&&byQ(s));
+    const cols=[
+      pilRepCol('name','Aluno',s=>s.name||'',s=>s.name||''),
+      pilRepCol('phone','Telefone',s=>s.phone||'',s=>s.phone||'—'),
+      pilRepCol('plan','Plano',s=>planTxt(s),planTxt),
+      pilRepCol('cls','Turmas',s=>(s.classIds||[]).length,clsTxt),
+      pilRepCol('price','Valor mensal',s=>pilStudentPrice(s),s=>fmtMoney(pilStudentPrice(s)),'tnum'),
+      pilRepCol('created','Cadastro',s=>(s.createdAt||'').slice(0,10),s=>s.createdAt?fmtDate(s.createdAt.slice(0,10)):'—'),
+      pilRepCol('status','Status',s=>s.status==='inativo'?0:1,s=>s.status==='inativo'?'Inativo':'Ativo')];
+    const tot=rows.reduce((t,s)=>t+pilStudentPrice(s),0);
+    return {title:inat?'Alunos inativos':'Alunos ativos',sub:rows.length+' aluno(s)',cols,rows,
+      kpis:[['Alunos',rows.length,inat?'inativos':'ativos'],[inat?'Mensalidade que tinham':'Receita mensal prevista',fmtMoney(tot),'soma dos valores'],['Sem turma',rows.filter(s=>!(s.classIds||[]).length).length,'sem aula na semana']],
+      foot:'Total de '+rows.length+' aluno(s)'+(tot?' · valor mensal somado '+fmtMoney(tot):'')};
+  }
+  if(tab==='pend'){
+    const rows=d.pilatesStudents.map(s=>({s,p:pilStudentPending(s.id)})).filter(r=>r.p.n>0&&byQ(r.s));
+    const days=r=>Math.max(0,Math.round((new Date(today+'T12:00:00')-new Date(r.p.since+'T12:00:00'))/86400000));
+    const cols=[
+      pilRepCol('name','Aluno',r=>r.s.name||'',r=>r.s.name||''),
+      pilRepCol('phone','Telefone',r=>r.s.phone||'',r=>r.s.phone||'—'),
+      pilRepCol('plan','Plano',r=>planTxt(r.s),r=>planTxt(r.s)),
+      pilRepCol('n','Mensalidades em atraso',r=>r.p.n,r=>String(r.p.n)),
+      pilRepCol('total','Valor em atraso',r=>r.p.total,r=>fmtMoney(r.p.total),'tnum'),
+      pilRepCol('since','Vencida desde',r=>r.p.since,r=>fmtDate(r.p.since)),
+      pilRepCol('days','Dias de atraso',r=>days(r),r=>days(r)+' dia(s)'),
+      pilRepCol('status','Status do aluno',r=>r.s.status==='inativo'?0:1,r=>r.s.status==='inativo'?'Inativo':'Ativo')];
+    const tot=rows.reduce((t,r)=>t+r.p.total,0);
+    return {title:'Alunos com pendências',sub:rows.length+' aluno(s) com mensalidade vencida e não paga',cols,rows,
+      kpis:[['Alunos com pendência',rows.length,'mensalidade vencida'],['Valor em atraso',fmtMoney(tot),rows.reduce((t,r)=>t+r.p.n,0)+' mensalidade(s)']],
+      foot:'Total em atraso: '+fmtMoney(tot)+' · '+rows.length+' aluno(s)'};
+  }
+  /* frequência e ausências */
+  const recs=pilAttRecords().filter(a=>pilInRange(a.date,pilRepPer)&&(pilRep.cls==='all'||a.classId===pilRep.cls));
+  const m={};
+  recs.forEach(a=>{ const o=m[a.sid]=m[a.sid]||{sid:a.sid,name:a.name,pres:0,rep:0,com:0,sem:0,tot:0,last:''}; o.tot++;
+    if(a.status==='presenca'){ o.pres++; if(a.date>o.last) o.last=a.date; }
+    else if(a.status==='reposicao'){ o.pres++; o.rep++; if(a.date>o.last) o.last=a.date; }
+    else if(a.status==='falta_sem') o.sem++; else o.com++; });
+  pilActiveStudents().forEach(s=>{ if(!m[s.id]) m[s.id]={sid:s.id,name:s.name,pres:0,rep:0,com:0,sem:0,tot:0,last:''}; });
+  const rows=Object.values(m).map(o=>{ const s=pilStudent(o.sid); if(s) o.name=s.name; o.inativo=!!(s&&s.status==='inativo'); o.pct=o.tot?Math.round(o.pres/o.tot*100):null; return o; }).filter(o=>byQ({name:o.name}));
+  const pct=r=>r.pct==null?'—':r.pct+'%';
+  const cols=[
+    pilRepCol('name','Aluno',r=>r.name||'',r=>(r.name||'')+(r.inativo?' (inativo)':'')),
+    pilRepCol('pres','Presenças',r=>r.pres,r=>String(r.pres)),
+    pilRepCol('rep','Reposições feitas',r=>r.rep,r=>String(r.rep)),
+    pilRepCol('com','Faltas com aviso',r=>r.com,r=>String(r.com)),
+    pilRepCol('sem','Faltas sem aviso',r=>r.sem,r=>String(r.sem)),
+    pilRepCol('tot','Registros',r=>r.tot,r=>String(r.tot)),
+    pilRepCol('pct','% presença',r=>r.pct==null?-1:r.pct,pct),
+    pilRepCol('last','Última presença',r=>r.last,r=>r.last?fmtDate(r.last):'—')];
+  const P=rows.reduce((t,r)=>t+r.pres,0), T=rows.reduce((t,r)=>t+r.tot,0), F=rows.reduce((t,r)=>t+r.com+r.sem,0);
+  const per=(pilRepPer.from||pilRepPer.to)?(pilRepPer.from?fmtDate(pilRepPer.from):'início')+' a '+(pilRepPer.to?fmtDate(pilRepPer.to):'hoje'):'todo o histórico';
+  return {title:'Frequência e ausências por aluno',sub:'Período: '+per+(pilRep.cls!=='all'?' · '+pilClassLbl(d.pilatesClasses.find(c=>c.id===pilRep.cls)):''),cols,rows,freq:true,
+    kpis:[['Presenças',P,'no período'],['Faltas',F,'com e sem aviso'],['Assiduidade geral',T?Math.round(P/T*100)+'%':'—','presenças / registros']],
+    foot:'Assiduidade geral: '+(T?Math.round(P/T*100)+'%':'—')+' · '+P+' presença(s) e '+F+' falta(s)'};
+}
+function pilReports(root,actions){
+  actions.innerHTML='<button class="btn" id="rp-xls">'+icon('download')+'<span>Excel</span></button> <button class="btn btn-primary" id="rp-print">'+icon('file')+'<span>Imprimir</span></button>';
+  const d=pilD(), tab=pilRep.tab;
+  const R=pilRepBuild(tab);
+  const classes=d.pilatesClasses.slice().sort((a,b)=>pilNum(a.weekday)-pilNum(b.weekday)||(a.time||'').localeCompare(b.time||''));
+  root.innerHTML='<div class="tabs" id="rp-tabs" style="margin-bottom:14px">'+PIL_REP_TABS.map(t=>'<button class="tab '+(tab===t[0]?'active':'')+'" data-t="'+t[0]+'">'+t[1]+'</button>').join('')+'</div>'
+    +(R.freq?pilPeriodHTML(pilRepPer,'presenças e faltas registradas nas aulas'):'')
+    +'<div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">'+R.kpis.map(k=>pilKpi(k[0],k[1],k[2])).join('')+'</div>'
+    +'<div class="card" style="margin-bottom:14px"><div class="card-body tight" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><input id="rp-q" type="search" placeholder="Buscar aluno" value="'+escapeHtml(pilRep.q)+'" style="max-width:260px"/>'
+    +(R.freq?'<select id="rp-cls" style="width:auto"><option value="all">Todas as turmas</option>'+classes.map(c=>'<option value="'+c.id+'" '+(pilRep.cls===c.id?'selected':'')+'>'+escapeHtml(pilClassLbl(c))+'</option>').join('')+'</select>':'')
+    +'<span class="muted" style="font-size:12px">'+escapeHtml(R.sub)+'</span></div></div>'
+    +'<div class="card"><div class="card-body tight" id="rp-table"></div></div>';
+  const cols=R.cols.slice();
+  if(R.freq) cols.push({html:r=>'<button class="btn btn-sm" data-det="'+r.sid+'">Ver datas</button>'});
+  const paint=()=>{
+    root.querySelector('#rp-table').innerHTML=R.rows.length?pilTable(cols,R.rows,pilRepSort):pilEmpty(tab==='pend'?'Nenhum aluno com mensalidade vencida. 🎉':'Nenhum aluno encontrado neste relatório.');
+    bindSortHeaders(root.querySelector('#rp-table'),pilRepSort,paint);
+    root.querySelectorAll('#rp-table [data-det]').forEach(b=>b.addEventListener('click',()=>pilRepDetail(b.dataset.det)));
+  };
+  paint();
+  root.querySelectorAll('#rp-tabs .tab').forEach(b=>b.addEventListener('click',()=>{ pilRep.tab=b.dataset.t; pilRepSort.key=b.dataset.t==='pend'?'total':b.dataset.t==='freq'?'name':'name'; pilRepSort.dir=b.dataset.t==='pend'?'desc':'asc'; renderView(); }));
+  root.querySelector('#rp-q').addEventListener('input',e=>{ pilRep.q=e.target.value; renderView(); const i=document.getElementById('rp-q'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } });
+  const sel=root.querySelector('#rp-cls'); if(sel) sel.addEventListener('change',e=>{ pilRep.cls=e.target.value; renderView(); });
+  if(R.freq) pilPeriodBind(root,pilRepPer,()=>renderView());
+  const sorted=()=>{ const c=R.cols.find(x=>x.key===pilRepSort.key); return c&&c.val?R.rows.slice().sort((a,b)=>compareBy(pilRepSort.dir,c.val(a),c.val(b))):R.rows; };
+  actions.querySelector('#rp-print').addEventListener('click',()=>{ if(!R.rows.length){ showToast('Nada para imprimir neste relatório.'); return; } pilPrint(R.title,R.sub,R.cols.map(c=>c.label),sorted().map(r=>R.cols.map(c=>c.txt(r))),R.foot); });
+  actions.querySelector('#rp-xls').addEventListener('click',()=>{ if(!R.rows.length){ showToast('Nada para exportar neste relatório.'); return; }
+    exportToExcel('pilates-'+tab+'-'+todayISO()+'.xlsx',{'Relatório':sorted().map(r=>{ const o={}; R.cols.forEach(c=>o[c.label]=c.txt(r)); return o; })}); });
+}
+function pilRepDetail(sid){
+  const s=pilStudent(sid), recs=pilAttRecords().filter(a=>a.sid===sid&&pilInRange(a.date,pilRepPer)&&(pilRep.cls==='all'||a.classId===pilRep.cls)).sort((a,b)=>b.date.localeCompare(a.date));
+  const d=pilD();
+  openModal('<div class="modal-head"><h3>'+escapeHtml((s&&s.name)||'Aluno')+' · frequência</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body">'
+    +(recs.length?'<div class="table-wrap"><table><thead><tr><th>Data</th><th>Turma</th><th>Situação</th></tr></thead><tbody>'+recs.map(a=>'<tr><td>'+escapeHtml(fmtDate(a.date))+'</td><td>'+escapeHtml(pilClassLbl(d.pilatesClasses.find(c=>c.id===a.classId))||'—')+'</td><td><span class="badge '+(pilIsPres(a.status)?'good':a.status==='falta_sem'?'bad':'warn')+'">'+escapeHtml(PIL_ATT_LBL[a.status]||a.status)+'</span></td></tr>').join('')+'</tbody></table></div>':'<div class="muted">Sem registros no período.</div>')
+    +'</div><div class="modal-foot"><button class="btn" id="rd-rec">Abrir ficha</button><button class="btn" data-close-modal>Fechar</button></div>',
+    function(m){ m.querySelector('#rd-rec').addEventListener('click',()=>{ closeModal(); pilOpenRecord(sid,'freq'); }); });
+}
+
+/* ====================== CRÉDITOS DE REPOSIÇÃO (aba em Reposições) ====================== */
+function pilCredits(root,actions){
+  actions.innerHTML='<button class="btn btn-primary" id="cr-new">'+icon('plus')+'<span>Nova reposição</span></button>';
+  actions.querySelector('#cr-new').addEventListener('click',()=>pilMakeupForm());
+  pilCredits.q=pilCredits.q||'';
+  const d=pilD(), by=pilCreditsAll(), today=todayISO();
+  const all=[]; Object.keys(by).forEach(sid=>by[sid].forEach(a=>all.push({sid,a,name:(pilStudent(sid)||{}).name||a.name||'',n:by[sid].length})));
+  const q=normalizeSearch(pilCredits.q);
+  const rows=all.filter(r=>!q||normalizeSearch(r.name).includes(q)).sort((x,y)=>(x.name||'').localeCompare(y.name||'','pt-BR')||y.a.date.localeCompare(x.a.date));
+  const ago=r=>Math.max(0,Math.round((new Date(today+'T12:00:00')-new Date(r.a.date+'T12:00:00'))/86400000));
+  const cols=[
+    {key:'name',label:'Aluno',cls:'cell-strong',val:r=>r.name,html:r=>escapeHtml(r.name)+(((pilStudent(r.sid)||{}).status==='inativo')?' <span class="badge muted">inativo</span>':'')},
+    {key:'n',label:'Créditos do aluno',val:r=>r.n,html:r=>'<span class="badge warn">'+r.n+'</span>'},
+    {key:'date',label:'Aula perdida',val:r=>r.a.date,html:r=>escapeHtml(fmtDate(r.a.date))+'<div class="muted" style="font-size:11.5px">'+escapeHtml(pilClassLbl(d.pilatesClasses.find(c=>c.id===r.a.classId))||'')+'</div>'},
+    {key:'why',label:'Motivo',val:r=>r.a.status,html:r=>escapeHtml(PIL_ATT_LBL[r.a.status]||r.a.status)},
+    {key:'ago',label:'Há',val:r=>ago(r),html:r=>ago(r)+' dia(s)'},
+    {html:r=>'<button class="btn btn-sm btn-primary" data-sched="'+r.sid+'|'+r.a.date+'|'+(r.a.classId||'')+'">Agendar reposição</button>'}];
+  const alunos=Object.keys(by).length, tot=all.length;
+  root.innerHTML='<div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">'+pilKpi('Alunos com crédito',alunos,'com aula a repor')+pilKpi('Créditos disponíveis',tot,'faltas com aviso, sem reposição')+'</div>'
+    +'<div class="card" style="margin-bottom:14px"><div class="card-body tight" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><input id="cr-q" type="search" placeholder="Buscar aluno" value="'+escapeHtml(pilCredits.q)+'" style="max-width:240px"/><span class="muted" style="font-size:12px">Cada falta com aviso ou justificada, ainda sem reposição agendada, vira 1 crédito.</span></div></div>'
+    +'<div class="card"><div class="card-body tight" id="cr-table"></div></div>';
+  const paint=()=>{ root.querySelector('#cr-table').innerHTML=rows.length?pilTable(cols,rows,pilCrSort):pilEmpty('Nenhum crédito encontrado.');
+    bindSortHeaders(root.querySelector('#cr-table'),pilCrSort,paint);
+    root.querySelectorAll('#cr-table [data-sched]').forEach(b=>b.addEventListener('click',()=>{ const p=b.dataset.sched.split('|'); pilMakeupForm({studentId:p[0],missDate:p[1],missClassId:p[2]}); })); };
+  paint();
+  root.querySelector('#cr-q').addEventListener('input',e=>{ pilCredits.q=e.target.value; renderView(); const i=document.getElementById('cr-q'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } });
+}
+const pilCrSort={key:'name',dir:'asc'};
+function pilMakeupsWithTabs(root,actions){
+  pilMakeups.tab=pilMakeups.tab||'rep';
+  const tabs=cur=>'<div class="tabs" id="mk-tabs" style="margin-bottom:14px">'+[['rep','Reposições'],['cred','Créditos de reposição']].map(t=>'<button class="tab '+(cur===t[0]?'active':'')+'" data-t="'+t[0]+'">'+t[1]+'</button>').join('')+'</div>';
+  if(pilMakeups.tab==='cred'){ pilCredits(root,actions); root.insertAdjacentHTML('afterbegin',tabs('cred')); }
+  else { pilMakeups(root,actions); root.insertAdjacentHTML('afterbegin',tabs('rep')); }
+  root.querySelectorAll('#mk-tabs .tab').forEach(b=>b.addEventListener('click',()=>{ pilMakeups.tab=b.dataset.t; renderView(); }));
+}
+
+/* ====================== FERIADOS / RECESSO ====================== */
+const pilHolList=()=>(Store.data.settings||[]).filter(x=>x.kind==='pilHoliday');
+function pilHolHit(h,iso){
+  const f=h.from||'', t=h.to||f; if(!f) return false;
+  if(!h.recurring) return iso>=f&&iso<=t;
+  const y=iso.slice(0,4), fy=y+f.slice(4), ty=y+t.slice(4);
+  return fy<=ty?(iso>=fy&&iso<=ty):(iso>=fy||iso<=ty);
+}
+const pilHolidayOn=iso=>pilHolList().find(h=>pilHolHit(h,iso))||null;
+const pilHolName=h=>(h.type==='recesso'?'Recesso':'Feriado')+(h.desc?': '+h.desc:'');
+function pilHolidayAhead(days){
+  const base=todayISO(), out=[], seen={};
+  for(let i=0;i<days;i++){ const iso=pilAddDays(base,i), h=pilHolidayOn(iso); if(!h) continue;
+    if(!seen[h.id]){ seen[h.id]={h,first:iso,last:iso,today:i===0}; out.push(seen[h.id]); } else seen[h.id].last=iso; }
+  return out;
+}
+function pilHolidayBanner(days){
+  const a=pilHolidayAhead(days||14); if(!a.length) return '';
+  const lbl=x=>x.first===x.last?fmtDate(x.first):fmtDate(x.first)+' a '+fmtDate(x.last);
+  return '<div class="card" style="margin-bottom:14px;border:1px solid var(--warn);background:rgba(184,132,46,.12)"><div class="card-body tight" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between">'
+    +'<div><strong style="color:var(--warn)">'+'<span class="icon-inline">'+icon('bell')+'</span> '+(a.some(x=>x.today)?'Hoje não há expediente':'Feriado/recesso nos próximos dias')+'</strong>'
+    +a.map(x=>'<div style="font-size:13px;margin-top:3px">'+(x.today?'<strong>Hoje</strong> · ':'')+escapeHtml(pilHolName(x.h))+' <span class="muted">('+lbl(x)+')</span></div>').join('')+'</div>'
+    +'<button class="btn btn-sm" data-pil-go="pil_holidays">Ver feriados</button></div></div>';
+}
+const pilHolSort={key:'from',dir:'asc'};
+function pilHolidaysView(root,actions){
+  actions.innerHTML='<button class="btn btn-primary" id="hl-new">'+icon('plus')+'<span>Novo feriado</span></button> <button class="btn" id="hl-rec" style="background:var(--good);border-color:var(--good);color:#fff">'+icon('plus')+'<span>Novo recesso</span></button> <button class="btn" id="hl-nat">Feriados nacionais</button>';
+  actions.querySelector('#hl-new').addEventListener('click',()=>pilHolidayForm({type:'feriado'}));
+  actions.querySelector('#hl-rec').addEventListener('click',()=>pilHolidayForm({type:'recesso'}));
+  actions.querySelector('#hl-nat').addEventListener('click',()=>pilNationalForm());
+  pilHolidaysView.f=pilHolidaysView.f||'next';
+  const today=todayISO(), all=pilHolList();
+  const isNext=h=>h.recurring||(h.to||h.from)>=today;
+  const list=all.filter(h=>pilHolidaysView.f==='all'||(pilHolidaysView.f==='next'?isNext(h):!isNext(h)));
+  const per=h=>{ const f=h.from||'', t=h.to||f; const fm=h.recurring?(x=>x.slice(8)+'/'+x.slice(5,7)):fmtDate; return f===t?fm(f):fm(f)+' a '+fm(t); };
+  const cols=[
+    {key:'type',label:'Tipo',val:h=>h.type||'',html:h=>'<span class="badge '+(h.type==='recesso'?'good':'warn')+'">'+(h.type==='recesso'?'Recesso':'Feriado')+'</span>'},
+    {key:'from',label:'Data/Período',cls:'cell-strong',val:h=>(h.recurring?'':h.from||'')||('9999'+(h.from||'').slice(4)),html:h=>escapeHtml(per(h))},
+    {key:'desc',label:'Descrição',val:h=>h.desc||'',html:h=>escapeHtml(h.desc||'—')},
+    {key:'rec',label:'Recorrente',val:h=>h.recurring?1:0,html:h=>h.recurring?'Sim (todo ano)':'Não'},
+    {html:h=>'<div class="row-actions"><button class="btn btn-ghost icon-btn" data-edit="'+h.id+'" title="Editar">'+icon('edit')+'</button></div>'}];
+  root.innerHTML='<p class="muted" style="margin:0 0 12px;font-size:13px">Datas e períodos sem expediente. Aparecem como alerta na agenda, nas aulas e nas grades.</p>'
+    +'<div class="card" style="margin-bottom:14px"><div class="card-body tight" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">'+pilChips([['next','Próximos'],['past','Passados'],['all','Todos']],pilHolidaysView.f,'hf')+'<span class="muted" style="font-size:12px">'+list.length+' registro(s)</span></div></div>'
+    +'<div class="card"><div class="card-body tight" id="hl-table"></div></div>';
+  const paint=()=>{ root.querySelector('#hl-table').innerHTML=list.length?pilTable(cols,list,pilHolSort):pilEmpty('Nenhum feriado ou recesso cadastrado.');
+    bindSortHeaders(root.querySelector('#hl-table'),pilHolSort,paint);
+    root.querySelectorAll('#hl-table [data-edit]').forEach(b=>b.addEventListener('click',()=>pilHolidayForm(all.find(h=>h.id===b.dataset.edit)))); };
+  paint();
+  root.querySelectorAll('[data-hf]').forEach(b=>b.addEventListener('click',()=>{ pilHolidaysView.f=b.dataset.hf; renderView(); }));
+}
+function pilHolidayForm(h){
+  h=h||{}; const rec=h.type==='recesso';
+  openModal('<div class="modal-head"><h3>'+(h.id?'Editar ':'Novo ')+(rec?'recesso':'feriado')+'</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body">'
+    +(rec?'<div class="field-row"><div class="field"><label>De</label><input id="hl-from" type="date" value="'+escapeHtml(h.from||'')+'"/></div><div class="field"><label>Até</label><input id="hl-to" type="date" value="'+escapeHtml(h.to||h.from||'')+'"/></div></div>'
+      :'<div class="field"><label>Data</label><input id="hl-from" type="date" value="'+escapeHtml(h.from||'')+'"/></div>')
+    +'<div class="field"><label>Descrição</label><input id="hl-desc" value="'+escapeHtml(h.desc||'')+'" placeholder="'+(rec?'Recesso de fim de ano':'Natal')+'"/></div>'
+    +'<label style="display:flex;gap:8px;align-items:center;font-size:13px"><input id="hl-rec-chk" type="checkbox" '+(h.recurring?'checked':'')+' style="width:auto"/> Repete todo ano na mesma data</label>'
+    +'<p class="err" id="hl-err"></p></div><div class="modal-foot">'+(h.id?'<button class="btn btn-danger" id="hl-del" style="margin-right:auto">Excluir</button>':'')+'<button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="hl-save">Salvar</button></div>',
+  function(m){
+    const q=s=>m.querySelector(s);
+    if(h.id) q('#hl-del').addEventListener('click',async()=>{ if(confirm('Excluir este '+(rec?'recesso':'feriado')+'?')){ await Store.remove('settings',h.id); closeModal(); showToast('Excluído.'); } });
+    q('#hl-save').addEventListener('click',async()=>{
+      const from=q('#hl-from').value, to=rec?q('#hl-to').value:from, desc=q('#hl-desc').value.trim();
+      if(!from||!to){ q('#hl-err').textContent='Informe a data'+(rec?' inicial e final.':'.'); return; }
+      if(to<from){ q('#hl-err').textContent='A data final não pode ser antes da inicial.'; return; }
+      if(!desc){ q('#hl-err').textContent='Informe a descrição.'; return; }
+      try{ await Store.upsert('settings',h.id||('pilhol_'+uid()),{kind:'pilHoliday',type:h.type||'feriado',from,to,desc,recurring:q('#hl-rec-chk').checked}); closeModal(); showToast('Salvo.'); }
+      catch(e){ q('#hl-err').textContent='Não foi possível salvar: '+(e.code||e.message); }
+    });
+  });
+}
+function pilEaster(y){ const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1; return new Date(y,mo-1,da,12); }
+function pilNationalForm(){
+  const y0=new Date().getFullYear();
+  openModal('<div class="modal-head"><h3>Feriados nacionais</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body">'
+    +'<div class="field"><label>Ano</label><select id="nt-year"><option>'+y0+'</option><option>'+(y0+1)+'</option></select></div>'
+    +'<p class="muted" style="font-size:12.5px;margin:0 0 8px">Adiciona Confraternização Universal, Sexta-feira Santa, Tiradentes, Dia do Trabalho, Independência, N. Sra. Aparecida, Finados, Proclamação da República, Consciência Negra e Natal. Os de data fixa passam a repetir todo ano. Datas que já existem são puladas. Feriados municipais e estaduais você cadastra à parte.</p>'
+    +'<label style="display:flex;gap:8px;align-items:center;font-size:13px"><input id="nt-opt" type="checkbox" style="width:auto"/> Incluir também Carnaval (segunda e terça) e Corpus Christi (ponto facultativo)</label>'
+    +'</div><div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="nt-go">Adicionar</button></div>',
+  function(m){ m.querySelector('#nt-go').addEventListener('click',async()=>{
+    const y=+m.querySelector('#nt-year').value, opt=m.querySelector('#nt-opt').checked, ea=pilEaster(y), at=n=>{ const dt=new Date(ea); dt.setDate(dt.getDate()+n); return pilISO(dt); };
+    const fixed=[['01-01','Confraternização Universal'],['04-21','Tiradentes'],['05-01','Dia do Trabalho'],['09-07','Independência do Brasil'],['10-12','Nossa Senhora Aparecida'],['11-02','Finados'],['11-15','Proclamação da República'],['11-20','Consciência Negra'],['12-25','Natal']].map(x=>({from:y+'-'+x[0],desc:x[1],recurring:true}));
+    const mov=[{from:at(-2),desc:'Sexta-feira Santa'}]; if(opt){ mov.push({from:at(-48),desc:'Carnaval (segunda)'},{from:at(-47),desc:'Carnaval (terça)'},{from:at(60),desc:'Corpus Christi'}); }
+    const cur=pilHolList(); let n=0;
+    for(const x of fixed.concat(mov)){
+      const dup=cur.some(h=>h.type!=='recesso'&&(x.recurring?(h.recurring&&(h.from||'').slice(5)===x.from.slice(5)):pilHolHit(h,x.from)));
+      if(dup) continue;
+      await Store.upsert('settings','pilhol_'+uid(),{kind:'pilHoliday',type:'feriado',from:x.from,to:x.from,desc:x.desc,recurring:!!x.recurring}); n++;
+    }
+    closeModal(); showToast(n?n+' feriado(s) adicionado(s).':'Nada novo: esses feriados já estão cadastrados.');
+  }); });
+}
+
+/* ====================== AULA EXPERIMENTAL ====================== */
+const pilTrialList=()=>(Store.data.settings||[]).filter(x=>x.kind==='pilTrial');
+const PIL_TR_ST={agendada:'Agendada',compareceu:'Compareceu',faltou:'Não compareceu',matriculou:'Matriculou',desistiu:'Sem interesse'};
+const pilTrialDue=t=>!t.contacted&&t.status!=='matriculou'&&t.status!=='desistiu'&&!!t.contactDate&&t.contactDate<=todayISO();
+function pilTrialBanner(){
+  const due=pilTrialList().filter(pilTrialDue).sort((a,b)=>(a.contactDate||'').localeCompare(b.contactDate||'')); if(!due.length) return '';
+  return '<div class="card" style="margin-bottom:14px;border:1px solid var(--accent);background:var(--accent-soft)"><div class="card-body tight" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between">'
+    +'<div><strong style="color:var(--accent-strong)">'+'<span class="icon-inline">'+icon('bell')+'</span> '+due.length+' aula(s) experimental(is) para fazer contato</strong>'
+    +'<div style="font-size:13px;margin-top:3px">'+due.slice(0,5).map(t=>escapeHtml(t.name)).join(', ')+(due.length>5?' e mais '+(due.length-5):'')+'</div></div>'
+    +'<button class="btn btn-sm btn-primary" data-pil-go="pil_trials">Ver experimentais</button></div></div>';
+}
+const pilTrSort={key:'contact',dir:'asc'};
+function pilWaLink(t){
+  let dg=String(t.phone||'').replace(/\D/g,''); if(!dg) return '';
+  if(dg.length<=11) dg='55'+dg;
+  const first=(t.name||'').trim().split(/\s+/)[0]||'';
+  return 'https://wa.me/'+dg+'?text='+encodeURIComponent('Olá, '+first+'! Aqui é da Elite Lab Pilates. Tudo bem? Passando para saber o que você achou da sua aula experimental. Posso te ajudar com os planos e horários?');
+}
+function pilTrials(root,actions){
+  actions.innerHTML='<button class="btn btn-primary" id="tr-new">'+icon('plus')+'<span>Aula experimental</span></button>';
+  actions.querySelector('#tr-new').addEventListener('click',()=>pilTrialForm());
+  pilTrials.f=pilTrials.f||'due'; pilTrials.q=pilTrials.q||'';
+  const d=pilD(), today=todayISO(), all=pilTrialList();
+  const q=normalizeSearch(pilTrials.q);
+  const filt={all:()=>true,due:pilTrialDue,agendada:t=>t.status==='agendada',compareceu:t=>t.status==='compareceu',faltou:t=>t.status==='faltou',matriculou:t=>t.status==='matriculou',desistiu:t=>t.status==='desistiu'}[pilTrials.f]||(()=>true);
+  const list=all.filter(t=>filt(t)&&(!q||normalizeSearch((t.name||'')+' '+(t.phone||'')).includes(q)));
+  const cn=id=>{ const c=d.pilatesClasses.find(x=>x.id===id); return c?(c.time||'')+(pilClassEnd(c)?'–'+pilClassEnd(c):'')+' · '+(c.name||''):''; };
+  const cols=[
+    {key:'name',label:'Nome',val:t=>t.name||'',html:t=>'<span class="cell-strong">'+escapeHtml(t.name||'')+'</span><div class="muted" style="font-size:11.5px;font-weight:400">'+escapeHtml(t.phone||'sem telefone')+(t.source?' · '+escapeHtml(t.source):'')+'</div>'},
+    {key:'date',label:'Aula experimental',val:t=>t.date||'',html:t=>escapeHtml(fmtDate(t.date))+'<div class="muted" style="font-size:11.5px">'+escapeHtml(cn(t.classId))+'</div>'},
+    {key:'contact',label:'Lembrete de contato',val:t=>t.contacted?'9999':(t.contactDate||''),html:t=>{
+      if(t.contacted) return '<span class="badge good">Contato feito'+(t.contactedAt?' em '+escapeHtml(fmtDate(t.contactedAt)):'')+'</span>';
+      if(t.status==='matriculou'||t.status==='desistiu') return '<span class="muted">—</span>';
+      const late=t.contactDate<today, hoje=t.contactDate===today;
+      return '<span class="badge '+(late?'bad':hoje?'warn':'muted')+'">'+(late?'Atrasado · ':hoje?'Hoje · ':'')+escapeHtml(fmtDate(t.contactDate))+'</span>'; }},
+    {key:'st',label:'Situação',val:t=>t.status||'',html:t=>'<span class="badge '+(t.status==='matriculou'?'good':t.status==='desistiu'||t.status==='faltou'?'muted':'warn')+'">'+escapeHtml(PIL_TR_ST[t.status]||'Agendada')+'</span>'},
+    {html:t=>'<div class="row-actions" style="flex-wrap:wrap;justify-content:flex-end">'+(pilWaLink(t)?'<button class="btn btn-sm btn-ghost" data-wa="'+t.id+'" title="Abrir conversa no WhatsApp">'+icon('whatsapp')+'</button>':'')
+      +(t.status!=='matriculou'&&t.status!=='desistiu'?'<button class="btn btn-sm" data-done="'+t.id+'">Registrar contato</button><button class="btn btn-sm btn-ghost" data-enr="'+t.id+'">Matricular</button>':'')
+      +'<button class="btn btn-ghost icon-btn" data-edit="'+t.id+'" title="Editar">'+icon('edit')+'</button></div>'}];
+  const nDue=all.filter(pilTrialDue).length;
+  root.innerHTML='<div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">'+pilKpi('Para contatar',nDue,'lembrete vencido ou de hoje')+pilKpi('Agendadas',all.filter(t=>t.status==='agendada'&&t.date>=today).length,'aulas futuras')+pilKpi('Matriculadas',all.filter(t=>t.status==='matriculou').length,'viraram alunas')+pilKpi('Total',all.length,'experimentais cadastradas')+'</div>'
+    +'<div class="card" style="margin-bottom:14px"><div class="card-body tight" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><input id="tr-q" type="search" placeholder="Buscar por nome ou telefone" value="'+escapeHtml(pilTrials.q)+'" style="max-width:240px"/>'
+    +pilChips([['due','Para contatar'],['all','Todas'],['agendada','Agendadas'],['compareceu','Compareceram'],['faltou','Não compareceram'],['matriculou','Matriculadas'],['desistiu','Sem interesse']],pilTrials.f,'tf')+'<span class="muted" style="font-size:12px">'+list.length+' registro(s)</span></div></div>'
+    +'<div class="card"><div class="card-body tight" id="tr-table"></div></div>';
+  const paint=()=>{ root.querySelector('#tr-table').innerHTML=list.length?pilTable(cols,list,pilTrSort):pilEmpty(pilTrials.f==='due'?'Nenhum contato pendente. Cadastre uma aula experimental com a data do lembrete.':'Nenhuma aula experimental encontrada.');
+    bindSortHeaders(root.querySelector('#tr-table'),pilTrSort,paint);
+    const T=id=>all.find(t=>t.id===id);
+    root.querySelectorAll('#tr-table [data-edit]').forEach(b=>b.addEventListener('click',()=>pilTrialForm(T(b.dataset.edit))));
+    root.querySelectorAll('#tr-table [data-done]').forEach(b=>b.addEventListener('click',()=>pilTrialContact(T(b.dataset.done))));
+    root.querySelectorAll('#tr-table [data-wa]').forEach(b=>b.addEventListener('click',()=>{ const u=pilWaLink(T(b.dataset.wa)); if(u) window.open(u,'_blank','noopener'); }));
+    root.querySelectorAll('#tr-table [data-enr]').forEach(b=>b.addEventListener('click',async()=>{ const t=T(b.dataset.enr); await Store.update('settings',t.id,{status:'matriculou',contacted:true,contactedAt:t.contactedAt||today}); showToast('Marcada como matriculada. Complete o cadastro do aluno.'); pilStudentForm({name:t.name,phone:t.phone}); })); };
+  paint();
+  root.querySelector('#tr-q').addEventListener('input',e=>{ pilTrials.q=e.target.value; renderView(); const i=document.getElementById('tr-q'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } });
+  root.querySelectorAll('[data-tf]').forEach(b=>b.addEventListener('click',()=>{ pilTrials.f=b.dataset.tf; renderView(); }));
+}
+function pilTrialForm(t){
+  t=t||{}; const d=pilD();
+  const classes=d.pilatesClasses.filter(c=>c.active!==false).sort((a,b)=>pilNum(a.weekday)-pilNum(b.weekday)||(a.time||'').localeCompare(b.time||''));
+  openModal('<div class="modal-head"><h3>'+(t.id?'Editar aula experimental':'Nova aula experimental')+'</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body">'
+    +'<div class="field-row"><div class="field"><label>Nome</label><input id="tr-name" value="'+escapeHtml(t.name||'')+'"/></div><div class="field"><label>Telefone / WhatsApp</label><input id="tr-phone" inputmode="tel" value="'+escapeHtml(t.phone||'')+'"/></div></div>'
+    +'<div class="field-row"><div class="field"><label>Data da aula</label><input id="tr-date" type="date" value="'+escapeHtml(t.date||'')+'"/></div><div class="field"><label>Turma</label><select id="tr-cls"></select></div></div>'
+    +'<div class="field-row"><div class="field"><label>Como conheceu</label><input id="tr-src" value="'+escapeHtml(t.source||'')+'" placeholder="Instagram, indicação…"/></div><div class="field"><label>Situação</label><select id="tr-st">'+Object.keys(PIL_TR_ST).map(k=>'<option value="'+k+'" '+((t.status||'agendada')===k?'selected':'')+'>'+PIL_TR_ST[k]+'</option>').join('')+'</select></div></div>'
+    +'<div class="field"><label>Lembrete para tentar contato <span class="hint">(aparece como alerta a partir desta data)</span></label><input id="tr-cd" type="date" value="'+escapeHtml(t.contactDate||'')+'"/></div>'
+    +'<div class="field"><label>Observações</label><textarea id="tr-obs" rows="2">'+escapeHtml(t.obs||'')+'</textarea></div>'
+    +'<p class="err" id="tr-err"></p></div><div class="modal-foot">'+(t.id?'<button class="btn btn-danger" id="tr-del" style="margin-right:auto">Excluir</button>':'')+'<button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="tr-save">Salvar</button></div>',
+  function(m){
+    const q=s=>m.querySelector(s); let cdTouched=!!t.contactDate;
+    const fill=()=>{ const dt=q('#tr-date').value, w=dt?new Date(dt+'T12:00:00').getDay():null;
+      const list=classes.filter(c=>w==null||pilNum(c.weekday)===w||c.id===t.classId);
+      q('#tr-cls').innerHTML='<option value="">Sem turma definida</option>'+list.map(c=>'<option value="'+c.id+'" '+(c.id===t.classId?'selected':'')+'>'+escapeHtml((w==null?PIL_DAYS[pilNum(c.weekday)].slice(0,3)+' ':'')+(c.time||'')+(pilClassEnd(c)?'–'+pilClassEnd(c):'')+' · '+(c.name||''))+'</option>').join(''); };
+    q('#tr-date').addEventListener('change',()=>{ fill(); if(!cdTouched&&q('#tr-date').value) q('#tr-cd').value=pilAddDays(q('#tr-date').value,1);
+      const h=pilHolidayOn(q('#tr-date').value); if(h) showToast('Atenção: '+pilHolName(h)+' — sem expediente nesta data.'); });
+    q('#tr-cd').addEventListener('change',()=>{ cdTouched=true; });
+    fill();
+    if(t.id) q('#tr-del').addEventListener('click',async()=>{ if(confirm('Excluir esta aula experimental?')){ await Store.remove('settings',t.id); closeModal(); showToast('Excluída.'); } });
+    q('#tr-save').addEventListener('click',async()=>{
+      const name=q('#tr-name').value.trim(), date=q('#tr-date').value, cd=q('#tr-cd').value;
+      if(!name){ q('#tr-err').textContent='Informe o nome.'; return; }
+      if(!date){ q('#tr-err').textContent='Informe a data da aula.'; return; }
+      if(!cd){ q('#tr-err').textContent='Informe a data do lembrete de contato.'; return; }
+      const obj={kind:'pilTrial',name,phone:q('#tr-phone').value.trim(),date,classId:q('#tr-cls').value,source:q('#tr-src').value.trim(),status:q('#tr-st').value,contactDate:cd,obs:q('#tr-obs').value.trim()};
+      if(!t.id){ obj.contacted=false; }
+      else if(cd!==t.contactDate&&t.contacted){ obj.contacted=false; obj.contactedAt=''; }
+      try{ await Store.upsert('settings',t.id||('piltrial_'+uid()),obj); closeModal(); showToast('Aula experimental salva.'); }
+      catch(e){ q('#tr-err').textContent='Não foi possível salvar: '+(e.code||e.message); }
+    });
+  });
+}
+function pilTrialContact(t){
+  const today=todayISO();
+  openModal('<div class="modal-head"><h3>Contato · '+escapeHtml(t.name)+'</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body">'
+    +'<div class="field"><label>Resultado do contato</label><select id="tc-res"><option value="ok">Falei com a pessoa — vai pensar / aguardando</option><option value="mat">Vai se matricular</option><option value="retry">Sem resposta — tentar de novo</option><option value="no">Sem interesse</option></select></div>'
+    +'<div class="field" id="tc-rd" style="display:none"><label>Novo lembrete</label><input id="tc-rdate" type="date" value="'+pilAddDays(today,2)+'"/></div>'
+    +'<div class="field"><label>Observação</label><textarea id="tc-obs" rows="2"></textarea></div><p class="err" id="tc-err"></p></div>'
+    +'<div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="tc-save">Salvar</button></div>',
+  function(m){
+    const q=s=>m.querySelector(s);
+    q('#tc-res').addEventListener('change',()=>{ q('#tc-rd').style.display=q('#tc-res').value==='retry'?'':'none'; });
+    q('#tc-save').addEventListener('click',async()=>{
+      const r=q('#tc-res').value, note=q('#tc-obs').value.trim();
+      const log=(t.contactLog||[]).concat([{at:today,r,note}]);
+      const patch={contactLog:log};
+      if(r==='retry'){ const nd=q('#tc-rdate').value; if(!nd){ q('#tc-err').textContent='Informe o novo lembrete.'; return; } patch.contactDate=nd; patch.contacted=false; }
+      else { patch.contacted=true; patch.contactedAt=today; if(r==='no') patch.status='desistiu'; }
+      try{ await Store.update('settings',t.id,patch); closeModal(); showToast(r==='retry'?'Novo lembrete salvo.':'Contato registrado.'); if(r==='mat') pilStudentForm({name:t.name,phone:t.phone}); }
+      catch(e){ q('#tc-err').textContent='Não foi possível salvar: '+(e.code||e.message); }
+    });
+  });
+}
+
+/* ====================== REGISTRO NO MENU E ALERTAS ====================== */
+VIEWS.push(
+  {id:'pil_reports', label:'Relatórios', icon:'assess', group:'Pilates'},
+  {id:'pil_holidays', label:'Feriados/Recesso', icon:'agenda', group:'Pilates'},
+  {id:'pil_trials', label:'Aula experimental', icon:'users', group:'Pilates'}
+);
+Object.assign(VIEW_META,{
+  pil_reports:{title:'Relatórios', sub:'Pilates · alunos, pendências e frequência (imprimir ou exportar)'},
+  pil_holidays:{title:'Feriados/Recesso', sub:'Pilates · datas e períodos sem expediente, com alerta na agenda'},
+  pil_trials:{title:'Aula experimental', sub:'Pilates · cadastro e lembrete para contato posterior'}
+});
+UNIT_VIEWS.pilates.push('pil_reports','pil_holidays','pil_trials');
+Object.assign(PIL_RENDER,{pil_reports:pilReports, pil_holidays:pilHolidaysView, pil_trials:pilTrials, pil_makeups:pilMakeupsWithTabs});
+
+/* grade mensal e semanal: marca os dias sem expediente */
+(function(){
+  const _mg=PIL_RENDER.pil_month, _gr=PIL_RENDER.pil_grid;
+  PIL_RENDER.pil_month=function(root,actions){
+    _mg(root,actions);
+    root.querySelectorAll('[data-day]').forEach(el=>{ const h=pilHolidayOn(el.dataset.day); if(!h) return;
+      el.style.background='rgba(177,75,62,.14)'; el.style.borderColor='var(--bad)';
+      Array.from(el.children).slice(1).forEach(c=>{ c.style.opacity='.4'; });
+      el.firstElementChild.insertAdjacentHTML('afterend','<div title="'+escapeHtml(pilHolName(h))+'" style="font-size:10px;font-weight:700;color:var(--bad);line-height:1.2;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+escapeHtml(h.desc||(h.type==='recesso'?'Recesso':'Feriado'))+'</div>'); });
+  };
+  PIL_RENDER.pil_grid=function(root,actions){
+    _gr(root,actions);
+    const th=root.querySelectorAll('thead th'); if(th.length<8) return;
+    const t=todayISO(), dow=new Date(t+'T12:00:00').getDay(), mon=pilAddDays(t,-((dow+6)%7));
+    for(let i=0;i<7;i++){ const h=pilHolidayOn(pilAddDays(mon,i)); if(h) th[i+1].insertAdjacentHTML('beforeend','<div title="'+escapeHtml(pilHolName(h))+'" style="font-size:10px;color:var(--bad);font-weight:700">'+(h.type==='recesso'?'Recesso':'Feriado')+'</div>'); }
+  };
+})();
+/* registrar aula / reposição em data sem expediente: aviso (não bloqueia) */
+(function(){
+  const _lf=pilLessonForm;
+  pilLessonForm=function(cid,date,lesson){
+    _lf.apply(this,arguments);
+    const h=pilHolidayOn(date), mb=document.querySelector('#modal-root .modal-body');
+    if(h&&mb) mb.insertAdjacentHTML('afterbegin','<div style="padding:10px 12px;border:1px solid var(--warn);background:rgba(184,132,46,.12);border-radius:10px;font-size:12.5px;margin-bottom:10px"><strong style="color:var(--warn)">Atenção:</strong> '+escapeHtml(pilHolName(h))+' — esta data está marcada como sem expediente.</div>');
+  };
+  const _mf=pilMakeupForm;
+  pilMakeupForm=function(mk,studentId){
+    _mf.apply(this,arguments);
+    const i=document.querySelector('#modal-root #mk-kd'); if(!i) return;
+    i.addEventListener('change',()=>{ const h=pilHolidayOn(i.value); if(h) showToast('Atenção: '+pilHolName(h)+' — sem expediente nesta data.'); });
+  };
+})();
+/* banners de alerta (feriados e contatos de experimentais) após cada tela */
+const PIL_HOL_VIEWS=['agenda','dashboard','rec_dashboard','pil_dashboard','pil_lessons','pil_grid','pil_month','pil_makeups','pil_students'];
+const PIL_TRIAL_VIEWS=['dashboard','pil_dashboard','pil_lessons','pil_students'];
+(function(){
+  const _rv=renderView;
+  renderView=function(){
+    _rv.apply(this,arguments);
+    try{
+      const root=document.getElementById('view-root'); if(!root||root.querySelector('[data-pil-alerts]')) return;
+      let h=''; if(PIL_HOL_VIEWS.includes(currentView)) h+=pilHolidayBanner(14); if(PIL_TRIAL_VIEWS.includes(currentView)) h+=pilTrialBanner();
+      if(!h) return;
+      root.insertAdjacentHTML('afterbegin','<div data-pil-alerts>'+h+'</div>');
+      root.querySelectorAll('[data-pil-go]').forEach(b=>b.addEventListener('click',()=>pilGo(b.dataset.pilGo)));
+    }catch(e){ console.warn('alertas pilates',e); }
+  };
+})();
 
 /* ====================== /PILATES ====================== */
 
