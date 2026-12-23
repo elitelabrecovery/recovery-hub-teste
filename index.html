@@ -634,7 +634,7 @@ html.clean .card{border-radius:14px;}
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.21 · relatórios, feriados, créditos, experimentais</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.23 · custo obra pilates</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -6714,7 +6714,7 @@ function bootApp(){
 /* ====================== PILATES (fase 1) ======================
    Módulo aditivo: coleções próprias (pilatesStudents/Plans/Classes/Payments), carregadas só ao abrir o Pilates.
    Não altera nenhum dado nem tela do Recovery. */
-const PIL_COLLS = ['pilatesStudents','pilatesPlans','pilatesClasses','pilatesPayments','pilatesExpenses','pilatesEvaluations','pilatesEvolutions','pilatesLessons','pilatesMakeups','pilatesTeachers'];
+const PIL_COLLS = ['pilatesStudents','pilatesPlans','pilatesClasses','pilatesPayments','pilatesExpenses','pilatesEvaluations','pilatesEvolutions','pilatesLessons','pilatesMakeups','pilatesTeachers','pilatesObraCosts'];
 const PIL_DAYS = ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 PIL_COLLS.forEach(c=>{ if(!Store.data[c]) Store.data[c]=[]; });
 const Pilates = {
@@ -6767,13 +6767,13 @@ Object.assign(VIEW_META,{
 });
 const PIL_RENDER = {
   pil_dashboard:pilDashboard, pil_students:pilStudents, pil_records:pilRecords, pil_evals:pilEvals, pil_lessons:pilLessons, pil_makeups:pilMakeups, pil_teachers:pilTeachers_view, pil_plans:pilPlans,
-  pil_classes:pilClasses, pil_grid:pilGrid, pil_month:pilMonthGrid, pil_payments:pilPayments, pil_finance:pilFinance, pil_ranking:pilRanking
+  pil_classes:pilClasses, pil_grid:pilGrid, pil_month:pilMonthGrid, pil_payments:pilPayments, pil_finance:pilFinance, pil_ranking:pilRanking, pil_obra:pilObra
 };
 /* Navegação por unidade: Geral | Recovery | Pilates */
 const UNIT_VIEWS = {
   geral:['dashboard','accounts','documents','users'],
   recovery:['rec_dashboard','agenda','assessments','clients','finance','ranking','services','events'],
-  pilates:['pil_dashboard','pil_students','pil_records','pil_evals','pil_lessons','pil_makeups','pil_teachers','pil_plans','pil_classes','pil_grid','pil_month','pil_payments','pil_finance','pil_ranking']
+  pilates:['pil_dashboard','pil_students','pil_records','pil_evals','pil_lessons','pil_makeups','pil_teachers','pil_plans','pil_classes','pil_grid','pil_month','pil_payments','pil_finance','pil_ranking','pil_obra']
 };
 const UNIT_LABEL = {geral:'Geral', recovery:'Recovery', pilates:'Pilates'};
 VIEWS.push({id:'rec_dashboard', label:'Visão geral', icon:'dashboard'});
@@ -8923,6 +8923,152 @@ const PIL_TRIAL_VIEWS=['dashboard','pil_dashboard','pil_lessons','pil_students']
     }catch(e){ console.warn('alertas pilates',e); }
   };
 })();
+
+/* ====================== CUSTO OBRA PILATES ======================
+   Controle à parte da montagem do estúdio: NÃO entra em nenhum Financeiro, gráfico ou saldo.
+   Lançamentos em pilatesObraCosts; o comprovante fica em pilatesObraFiles (mesmo id), lido só quando solicitado. */
+VIEWS.push({id:'pil_obra', label:'Custo obra pilates', icon:'finance', group:'Pilates'});
+VIEW_META.pil_obra={title:'Custo obra pilates', sub:'Pilates · montagem do estúdio (não entra no Financeiro)'};
+const OBRA_CATS=['Obra','Equipamento','Serviço','Material','Construção'];
+const obraSort={key:'date',dir:'desc'};
+if(!Store.data.pilatesObraFiles) Store.data.pilatesObraFiles=[];
+function obraAmount(v){
+  let s=String(v==null?'':v).replace(/[R$\s]/g,'');
+  if(s.indexOf(',')>-1) s=s.replace(/\./g,'').replace(',','.');
+  else if(/^\d{1,3}(\.\d{3})+$/.test(s)) s=s.replace(/\./g,'');
+  const n=Number(s); return isFinite(n)?Math.round(n*100)/100:0;
+}
+const OBRA_MAX_FILES=10;
+/* e.files = [{id,name,type,size}] no lançamento; o conteúdo de cada arquivo é um documento em pilatesObraFiles */
+async function obraGetFile(id){
+  if(Store.mode==='firebase'){ const d=await Store.db.collection('pilatesObraFiles').doc(id).get(); return d.exists?d.data():null; }
+  return (Store.data.pilatesObraFiles||[]).find(x=>x.id===id)||null;
+}
+function obraViewFiles(cost){
+  const files=cost.files||[];
+  openModal('<div class="modal-head"><h3>Comprovantes ('+files.length+')</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body">'
+    +files.map((f,i)=>'<div style="margin-bottom:18px"><div style="font-weight:600;font-size:13px;margin-bottom:8px;overflow-wrap:anywhere">'+(i+1)+'. '+escapeHtml(f.name||'documento')+'</div><div data-ob-file="'+escapeHtml(f.id)+'"><p class="muted">Carregando…</p></div></div>').join('')
+    +'</div><div class="modal-foot"><button class="btn" data-close-modal>Fechar</button></div>',
+  function(m){
+    m.querySelectorAll('[data-ob-file]').forEach(async box=>{
+      try{
+        const f=await obraGetFile(box.dataset.obFile);
+        if(!f||!f.dataUrl){ box.innerHTML='<p class="muted">Arquivo não encontrado.</p>'; return; }
+        box.innerHTML=(f.type||'').indexOf('image/')===0?'<img src="'+escapeHtml(f.dataUrl)+'" alt="Comprovante" style="max-width:100%;display:block;margin:0 auto 8px;border-radius:10px"/>':'';
+        const a=document.createElement('a'); a.className='btn btn-sm btn-primary'; a.href=URL.createObjectURL(dataUrlToBlob(f.dataUrl)); a.download=f.name||'comprovante'; a.textContent='Baixar';
+        box.appendChild(a);
+      }catch(e){ box.innerHTML='<p class="err">Não foi possível abrir este arquivo.</p>'; }
+    });
+  },{wide:true});
+}
+async function obraReadFile(file){
+  if((file.type||'').indexOf('image/')===0){
+    const dataUrl=await compressImageFile(file,1600,0.75);
+    if(dataUrl.length>ATTACH_MAX_CHARS) throw new Error('grande');
+    return {name:file.name||'foto.jpg',type:'image/jpeg',dataUrl,size:Math.round(dataUrl.length*0.75)};
+  }
+  if(file.size>ATTACH_MAX_DOC_BYTES) throw new Error('grande');
+  const dataUrl=await readFileAsDataURL(file);
+  if(dataUrl.length>ATTACH_MAX_CHARS) throw new Error('grande');
+  return {name:file.name||'documento',type:file.type||'application/octet-stream',dataUrl,size:file.size};
+}
+function obraForm(e){
+  e=e||{};
+  let items=(e.files||[]).slice(), reading=0;
+  const removed=[];
+  openModal('<div class="modal-head"><h3>'+(e.id?'Editar custo da obra':'Novo custo da obra')+'</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body">'
+   +'<div class="field-row"><div class="field"><label>Data</label><input id="ob-date" type="date" value="'+escapeHtml(e.date||todayISO())+'"/></div><div class="field"><label>Valor (R$)</label><input id="ob-amount" inputmode="decimal" placeholder="0,00" value="'+(e.id?escapeHtml(String(e.amount).replace('.',',')):'')+'"/></div></div>'
+   +'<div class="field"><label>Descrição</label><input id="ob-desc" value="'+escapeHtml(e.description||'')+'" placeholder="Ex.: Piso vinílico da sala"/></div>'
+   +'<div class="field"><label>Categoria</label><select id="ob-cat"><option value="">Selecione…</option>'+OBRA_CATS.map(c=>'<option '+(c===e.category?'selected':'')+'>'+c+'</option>').join('')+'</select></div>'
+   +'<div class="field"><label>Comprovantes <span class="hint">(opcional — até '+OBRA_MAX_FILES+' fotos ou arquivos)</span></label><div id="ob-files"></div>'
+   +'<div class="photo-actions"><button type="button" class="btn btn-sm" id="ob-cam">'+icon('camera')+'Tirar foto</button><button type="button" class="btn btn-sm" id="ob-gal">'+icon('image')+'Galeria</button><button type="button" class="btn btn-sm" id="ob-doc">'+icon('file')+'Enviar comprovante</button></div>'
+   +'<input type="file" id="ob-in-cam" accept="image/*" capture="environment" style="display:none"/><input type="file" id="ob-in-gal" accept="image/*" multiple style="display:none"/><input type="file" id="ob-in-doc" accept=".pdf,.doc,.docx,.xls,.xlsx,image/*" multiple style="display:none"/></div>'
+   +'<p class="err" id="ob-err"></p></div><div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="ob-save">Salvar</button></div>',
+   function(m){
+     const list=m.querySelector('#ob-files'), err=m.querySelector('#ob-err'), save=m.querySelector('#ob-save');
+     const draw=()=>{
+       list.innerHTML=items.length?items.map((f,i)=>'<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">'
+         +(f.dataUrl&&f.type.indexOf('image/')===0?'<img src="'+escapeHtml(f.dataUrl)+'" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:8px"/>':'<span style="width:44px;display:flex;justify-content:center">'+icon(String(f.type).indexOf('image/')===0?'image':'file')+'</span>')
+         +'<div style="flex:1;min-width:0"><div style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+escapeHtml(f.name||'documento')+'</div><div class="muted" style="font-size:11.5px">'+fmtFileSize(f.size)+'</div></div>'
+         +'<button type="button" class="btn btn-ghost icon-btn btn-danger" data-ob-rm="'+i+'" title="Remover anexo">'+icon('close')+'</button></div>').join('')
+         :'<div class="muted" style="font-size:12.5px;margin-bottom:8px">Nenhum anexo adicionado</div>';
+       list.querySelectorAll('[data-ob-rm]').forEach(b=>b.addEventListener('click',()=>{ const f=items.splice(+b.dataset.obRm,1)[0]; if(f.id) removed.push(f.id); draw(); }));
+     };
+     draw();
+     [['cam'],['gal'],['doc']].forEach(([k])=>{
+       const input=m.querySelector('#ob-in-'+k);
+       m.querySelector('#ob-'+k).addEventListener('click',()=>input.click());
+       input.addEventListener('change',async ()=>{
+         const picked=[...input.files]; input.value='';
+         reading++; save.disabled=true;
+         for(const file of picked){
+           if(items.length>=OBRA_MAX_FILES){ showToast('Limite de '+OBRA_MAX_FILES+' anexos por lançamento'); break; }
+           try{ items.push(await obraReadFile(file)); draw(); }
+           catch(x){ showToast(x.message==='grande'?'"'+file.name+'" é grande demais (máx. ~700 KB)':'Não foi possível anexar "'+file.name+'"'); }
+         }
+         if(!--reading) save.disabled=false;
+       });
+     });
+     const meta=f=>({id:f.id,name:f.name,type:f.type,size:f.size});
+     save.addEventListener('click', async ()=>{
+       const description=m.querySelector('#ob-desc').value.trim(), amount=obraAmount(m.querySelector('#ob-amount').value), date=m.querySelector('#ob-date').value, category=m.querySelector('#ob-cat').value;
+       if(!date||!description||!category||amount<=0){ err.textContent='Informe data, descrição, categoria e valor.'; return; }
+       const saved=()=>items.filter(f=>f.id).map(meta);
+       const obj={date,description,category,amount,files:saved()};
+       save.disabled=true; err.textContent='';
+       try{
+         if(e.id) await Store.update('pilatesObraCosts',e.id,obj); else e.id=await Store.add('pilatesObraCosts',obj);
+         while(removed.length){ await Store.remove('pilatesObraFiles',removed[0]); removed.shift(); }
+         for(const f of items){
+           if(f.id) continue;
+           f.id=await Store.add('pilatesObraFiles',{costId:e.id,name:f.name,type:f.type,dataUrl:f.dataUrl,size:f.size});
+           await Store.update('pilatesObraCosts',e.id,{files:saved()});
+         }
+         closeModal(); showToast('Custo salvo.');
+       }catch(er){ save.disabled=false; err.textContent='Não foi possível salvar tudo: '+(er.code||er.message)+'. Toque em Salvar para tentar de novo.'; }
+     });
+   });
+}
+function pilObra(root,actions){
+  actions.innerHTML='<button class="btn btn-primary" id="ob-new">'+icon('plus')+'<span>Novo custo</span></button>';
+  actions.querySelector('#ob-new').addEventListener('click',()=>obraForm());
+  pilObra.cat=pilObra.cat||'all';
+  const all=pilD().pilatesObraCosts||[];
+  const sum=a=>a.reduce((t,x)=>t+Math.round(pilNum(x.amount)*100),0)/100;
+  const hv=v=>valuesHidden?'••••':fmtMoney(v);
+  const list=all.filter(x=>pilObra.cat==='all'||x.category===pilObra.cat);
+  const cols=[
+    {key:'date',label:'Data',val:x=>x.date||'',html:x=>escapeHtml((x.date||'').split('-').reverse().join('/'))},
+    {key:'description',label:'Descrição',cls:'cell-strong',val:x=>x.description||'',html:x=>escapeHtml(x.description||'')},
+    {key:'category',label:'Categoria',val:x=>x.category||'',html:x=>'<span class="badge warn">'+escapeHtml(x.category||'—')+'</span>'},
+    {key:'amount',label:'Valor',cls:'tnum',val:x=>pilNum(x.amount),html:x=>hv(pilNum(x.amount))},
+    {key:'file',label:'Comprovante',val:x=>(x.files||[]).length,html:x=>(x.files||[]).length?'<button class="btn btn-sm btn-ghost" data-file="'+x.id+'">'+icon('file')+'Ver ('+x.files.length+')</button>':'<span class="muted">—</span>'},
+    {html:x=>'<div class="row-actions"><button class="btn btn-ghost icon-btn" data-edit="'+x.id+'" title="Editar">'+icon('edit')+'</button><button class="btn btn-ghost icon-btn btn-danger" data-del="'+x.id+'" title="Excluir">'+icon('close')+'</button></div>'}];
+  const kpi=(l,v,n)=>pilKpi(l,hv(v),n+' lançamento(s)');
+  root.innerHTML='<div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(160px,1fr));margin-bottom:16px">'
+    +kpi('Total da obra',sum(all),all.length)
+    +OBRA_CATS.map(c=>{ const a=all.filter(x=>x.category===c); return kpi(c,sum(a),a.length); }).join('')+'</div>'
+    +'<div class="card" style="margin-bottom:14px"><div class="card-body" style="padding:12px">'+pilChips([['all','Todas']].concat(OBRA_CATS.map(c=>[c,c])),pilObra.cat,'oc')+'</div></div>'
+    +'<div class="card"><div class="card-head" style="flex-wrap:wrap;gap:8px"><h3>Lista de custos</h3><strong class="tnum" id="ob-total">'+(pilObra.cat==='all'?'Total':'Total · '+pilObra.cat)+': '+hv(sum(list))+'</strong></div>'
+    +'<div class="card-body tight" id="ob-table"></div>'
+    +'<div id="ob-foot" style="border-top:2px solid var(--border);padding:14px 18px">'
+    +(pilObra.cat==='all'?'':'<div style="display:flex;justify-content:space-between;gap:12px;margin-bottom:6px;font-size:13px"><span class="muted">Subtotal · '+pilObra.cat+' ('+list.length+')</span><span class="tnum">'+hv(sum(list))+'</span></div>')
+    +'<div style="display:flex;justify-content:space-between;gap:12px;font-size:16px;font-weight:700"><span>Total geral ('+all.length+')</span><span class="tnum">'+hv(sum(all))+'</span></div></div></div>';
+  const box=root.querySelector('#ob-table');
+  function paint(){
+    box.innerHTML=list.length?pilTable(cols,list,obraSort):pilEmpty(all.length?'Nenhum custo nesta categoria.':'Nenhum custo lançado. Use "Novo custo" para registrar o primeiro.');
+    bindSortHeaders(box,obraSort,paint);
+    box.querySelectorAll('[data-file]').forEach(b=>b.addEventListener('click',()=>obraViewFiles(all.find(x=>x.id===b.dataset.file))));
+    box.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>obraForm(Object.assign({},all.find(x=>x.id===b.dataset.edit)))));
+    box.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',async ()=>{
+      const x=all.find(i=>i.id===b.dataset.del); if(!x||!confirm('Excluir "'+x.description+'" do custo da obra?')) return;
+      try{ await Store.remove('pilatesObraCosts',x.id); for(const f of (x.files||[])) await Store.remove('pilatesObraFiles',f.id); showToast('Custo excluído.'); }
+      catch(er){ showToast('Não foi possível excluir.'); }
+    }));
+  }
+  root.querySelectorAll('[data-oc]').forEach(b=>b.addEventListener('click',()=>{ pilObra.cat=b.dataset.oc; renderView(); }));
+  paint();
+}
 
 /* ====================== /PILATES ====================== */
 
