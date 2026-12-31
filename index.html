@@ -634,7 +634,7 @@ html.clean .card{border-radius:14px;}
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.31d · perfis, cadastro e login</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.31e · seção de clientes ausentes</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -6748,6 +6748,10 @@ function showAbsenceAlertPopupOnce(){
     (colabUnit()==='pilates' ? '' : birthdayHtml) +
     followHtml +
     (rows.length ? (
+    '<div id="absentSectionHead" style="padding:12px 20px;background:var(--accent-soft);border-top:3px solid var(--accent);border-bottom:1px solid var(--border);">' +
+      '<div style="font-weight:700;color:var(--accent-strong);font-size:14px;">📋 Clientes ausentes (Recovery)</div>' +
+      '<div style="font-size:12px;color:var(--accent-strong);">Sem sessão há mais de '+s.days+' dias</div>' +
+    '</div>' +
     '<div class="card-body tight" style="padding:12px 20px 20px;">' +
       '<div class="table-wrap ab-table"><table><thead><tr><th>Cliente</th><th style="text-align:center;">Dias ausente</th><th>Última sessão</th><th>Último serviço</th><th style="text-align:right;">Valor última sessão</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>' +
     '</div>'
