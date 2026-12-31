@@ -634,7 +634,7 @@ html.clean .card{border-radius:14px;}
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.31e · seção de clientes ausentes</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.31f · esportes por mês</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -1194,7 +1194,7 @@ function exportRankingPdf(title, periodLabel, colLabel, valueLabel, rows, isMone
     doc.setTextColor(0);
     const head = extraCol ? [['#',colLabel,valueLabel,extraCol.label]] : [['#',colLabel,valueLabel]];
     const body = rows.map((r,i)=> extraCol
-      ? [String(i+1), r.name, isMoney?fmtMoney(r.value):String(r.value), extraCol.isMoney?fmtMoney(r.value2):String(r.value2)]
+      ? [String(r.pos??i+1), r.name, isMoney?fmtMoney(r.value):String(r.value), extraCol.isMoney?fmtMoney(r.value2):String(r.value2)]
       : [String(i+1), r.name, isMoney?fmtMoney(r.value):String(r.value)]);
     doc.autoTable({ startY:36, head, body, headStyles:{fillColor:[232,92,13]}, styles:{fontSize:9} });
     doc.save((title.toLowerCase().replace(/[^a-z0-9]+/g,'-'))+'.pdf');
@@ -4471,6 +4471,7 @@ function buildMonthlyBarChartSVG(rows){
 }
 
 let rankTab='clients-revenue';
+let rankSport='main';
 let rankFrom = '';
 let rankTo = '';
 function renderRanking(root, actions){
@@ -4501,13 +4502,38 @@ function renderRanking(root, actions){
     {id:'services-count', label:'Serviços por volume'},
     {id:'weekdays', label:'Dias da semana'},
     {id:'monthly-avg', label:'Atendimentos por mês'},
+    {id:'sports-month', label:'Esportes por mês'},
   ];
 
   const rankToday = todayISO();
   let rows, valueLabel, isMoney, nameFn, subFn, colLabel;
   let monthlyRows=null, monthlySummary=null, monthlyChartRows=null;
 
-  if(rankTab==='monthly-avg'){
+  let sportBlocks=null;
+  if(rankTab==='sports-month'){
+    // frequência (sessões concluídas) por modalidade esportiva do cadastro do cliente, mês a mês
+    const byId = new Map(clients.map(c=>[c.id,c]));
+    const done = appointments.filter(a=>a.status==='concluido' && a.date);
+    const rankSports = list=>{
+      const map = {};
+      list.forEach(a=>{
+        const c = byId.get(a.clientId) || {};
+        let sports = (rankSport==='both' ? [c.sportMain, c.sportSecondary] : [c.sportMain]).filter(Boolean);
+        sports = sports.length ? [...new Set(sports)] : [''];
+        sports.forEach(s=>{ if(!map[s]) map[s]={sport:s, value:0, people:new Set()}; map[s].value++; map[s].people.add(a.clientId); });
+      });
+      // sem modalidade informada fica sempre no fim e fora da classificação
+      return Object.values(map).sort((a,b)=> (!a.sport)-(!b.sport) || b.value-a.value || b.people.size-a.people.size || a.sport.localeCompare(b.sport,'pt-BR'))
+        .map((r,i)=>({ pos:r.sport?i+1:'—', name:r.sport||'Sem modalidade informada', known:!!r.sport, value:r.value, value2:r.people.size }));
+    };
+    const months = [...new Set(done.map(a=>monthKey(a.date)).filter(Boolean))].sort().reverse();
+    sportBlocks = months.map(mk=>{
+      const [y,m] = mk.split('-').map(Number);
+      return { label:`${MONTH_LABELS[m-1]} de ${y}`, total:0, rows:rankSports(done.filter(a=>monthKey(a.date)===mk)), sessions:done.filter(a=>monthKey(a.date)===mk).length };
+    });
+    if(months.length>1) sportBlocks.unshift({ label:'Total do período', rows:rankSports(done), sessions:done.length });
+  }
+  else if(rankTab==='monthly-avg'){
     const byMonth = {};
     appointments.filter(a=>a.status==='concluido').forEach(a=>{
       const mk = monthKey(a.date);
@@ -4563,7 +4589,30 @@ function renderRanking(root, actions){
       </div>
     </div>
     <div class="tabs" id="rank-tabs">${tabs.map(t=>`<button class="tab ${rankTab===t.id?'active':''}" data-t="${t.id}">${t.label}</button>`).join('')}</div>
-    ${rankTab==='monthly-avg' ? `
+    ${rankTab==='sports-month' ? `
+    <div class="card" style="margin-top:14px;">
+      <div class="card-body tight" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;">
+        <div class="field" style="min-width:220px;margin:0;"><label>Modalidade considerada</label><select id="rank-sport"><option value="main" ${rankSport==='main'?'selected':''}>Somente a principal</option><option value="both" ${rankSport==='both'?'selected':''}>Principal e secundária</option></select></div>
+        <span class="muted" style="font-size:12px;">Conta as sessões concluídas do Recovery.${rankSport==='both'?' Cada sessão conta nas duas modalidades do cliente.':''}</span>
+      </div>
+    </div>
+    ${sportBlocks.length===0 ? `<div class="card" style="margin-top:14px;"><div class="card-body"><div class="empty">${icon('ranking')}<p>Ainda não há dados suficientes para este ranking.</p></div></div></div>` :
+    sportBlocks.map(b=>{ const max=Math.max(1,...b.rows.map(r=>r.value)); return `
+    <div class="card" style="margin-top:14px;">
+      <div class="card-head"><h3>${b.label}</h3><span class="muted" style="font-size:12px;">${b.sessions} sessão(ões)</span></div>
+      <div class="card-body tight"><div class="table-wrap"><table>
+        <thead><tr><th>#</th><th>Modalidade</th><th>Sessões</th><th>Clientes</th><th style="width:34%;">Comparativo</th></tr></thead>
+        <tbody>${b.rows.map(r=>`
+          <tr>
+            <td>${r.known?`<span class="rank-badge ${r.pos<=3?'top':''}">${r.pos}</span>`:'<span class="muted">—</span>'}</td>
+            <td><div class="${r.known?'cell-strong':'muted'}">${escapeHtml(r.name)}</div></td>
+            <td class="tnum cell-strong">${r.value}</td>
+            <td class="tnum">${r.value2}</td>
+            <td><div style="background:var(--surface-2);border-radius:6px;height:8px;overflow:hidden;"><div style="width:${(r.value/max)*100}%;height:100%;background:${r.known?'var(--accent)':'var(--border)'};border-radius:6px;"></div></div></td>
+          </tr>`).join('')}</tbody>
+      </table></div></div>
+    </div>`; }).join('')}
+    ` : rankTab==='monthly-avg' ? `
     <div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-top:14px;margin-bottom:14px;">
       <div class="kpi"><div class="kpi-label">Total de atendimentos</div><div class="kpi-value tnum">${monthlySummary.totalCount}</div><div class="kpi-delta flat">${monthlySummary.numMonths} mês(es) com dados</div></div>
       <div class="kpi"><div class="kpi-label">Valor total</div><div class="kpi-value tnum" style="color:var(--good)">${fmtMoney(monthlySummary.totalValue)}</div></div>
@@ -4610,9 +4659,14 @@ function renderRanking(root, actions){
   root.querySelector('#rank-quick-6').addEventListener('click', ()=>setQuickPeriod(6));
   root.querySelector('#rank-quick-12').addEventListener('click', ()=>setQuickPeriod(12));
   root.querySelector('#rank-quick-24').addEventListener('click', ()=>setQuickPeriod(24));
+  const sportSel = root.querySelector('#rank-sport');
+  if(sportSel) sportSel.addEventListener('change', e=>{ rankSport=e.target.value; renderRanking(root, actions); });
   const exportBtn = actions && actions.querySelector('#btn-export-rank-pdf');
   if(exportBtn) exportBtn.addEventListener('click', ()=>{
-    if(rankTab==='monthly-avg'){
+    if(rankTab==='sports-month'){
+      const list = sportBlocks.flatMap(b=>b.rows.map(r=>({ pos:r.pos, name:`${b.label} - ${r.name}`, value:r.value, value2:r.value2 })));
+      exportRankingPdf('Esportes por mês', `${periodLabel} (${rankSport==='both'?'modalidade principal e secundária':'modalidade principal'})`, 'Mês - Modalidade', 'Sessões', list, false, {label:'Clientes', isMoney:false});
+    } else if(rankTab==='monthly-avg'){
       exportRankingPdf('Atendimentos por mês', periodLabel, 'Mês', 'Atendimentos', monthlyRows.map(r=>({name:r.label, value:r.count, value2:r.value})), false, {label:'Valor total', isMoney:true});
     } else {
       exportRankingPdf(tabs.find(t=>t.id===rankTab).label, periodLabel, colLabel, valueLabel, rows.slice(0,10).map(r=>({name:nameFn(r), value:r.value})), isMoney);
