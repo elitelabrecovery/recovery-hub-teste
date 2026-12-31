@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <title>[TESTE] Recovery Hub</title>
-<script>try{if(localStorage.getItem('elab_visual')!=='classico')document.documentElement.classList.add('clean');}catch(e){}</script>
+<script>try{document.documentElement.classList.add('clean');}catch(e){}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap">
 <style>
   :root{
@@ -634,7 +634,7 @@ html.clean .card{border-radius:14px;}
     <nav id="nav"></nav>
     <div class="sidebar-foot">
       <div id="current-user-box" class="flex gap8" style="align-items:center;justify-content:space-between;width:100%;"></div>
-      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.23c · obra: marketing e estúdio</div>
+      <div id="app-version" class="muted" style="font-size:9.5px;width:100%;opacity:.65;">TESTE v2026.12.31d · perfis, cadastro e login</div>
       <span class="sync-pill" id="sync-pill"><span class="dot" id="sync-dot"></span><span id="sync-text">Conectando…</span></span>
       <div id="reads-stat" class="muted" style="display:none;font-size:10px;margin-top:4px;"></div>
       <a href="https://instagram.com/elitelabrecovery" target="_blank" rel="noopener" class="ig-link">
@@ -1271,8 +1271,10 @@ const Store = {
     ReadStats.open();
     if(typeof firebaseDb!=='undefined' && firebaseDb){
       this.db=firebaseDb; this.mode='firebase';
+      if(colabUnit()==='pilates'){ this.loadedColls.add('clients'); this.loadedColls.add('appointments'); }
       setSyncPill('firebase');
-      ['clients','services','appointments','transactions','recurringExpenses','assessments','settings','bankAccounts','bankAccountHistory','bankAccountTotalHistory','events','eventParticipants'].forEach(coll=>{
+      ['clients','services','appointments','transactions','recurringExpenses','assessments','settings','bankAccounts','bankAccountHistory','bankAccountTotalHistory','events','eventParticipants'].filter(collAllowed).forEach(coll=>{
+        
         this._unsubs.push(this.db.collection(coll).onSnapshot(snap=>{
           try{ if(!snap.metadata.fromCache) ReadStats.add(snap.docChanges().length); }catch(e){}
           if(coll==='services' && snap.empty && !snap.metadata.fromCache && !this._seeded){
@@ -1751,11 +1753,17 @@ async function loadTeamUserProfile(user){
     const data = doc.data();
     if(data.blocked) return false;
     currentTeamUser = { uid:user.uid, ...data };
+    try{
+      const full=!isColab();
+      localStorage.setItem('rh_full_'+user.uid, full?'1':'0');
+      if(!full && Store._inited){ location.reload(); return false; }
+    }catch(e){}
     ref.update({ failedAttempts:0, lastLoginAt:new Date().toISOString(), loginCount: firebase.firestore.FieldValue.increment(1) }).catch(()=>{});
     if(__teamUserUnsub){ __teamUserUnsub(); __teamUserUnsub=null; }
     __teamUserUnsub = ref.onSnapshot(function(s){
       if(s.exists){
         var d = s.data();
+        if(currentTeamUser && d.role!==currentTeamUser.role){ try{ localStorage.setItem('rh_full_'+user.uid,'0'); }catch(e){} location.reload(); return; }
         currentTeamUser = { uid:user.uid, ...d };
         if(d.blocked){
           showToast('Seu acesso foi bloqueado por um administrador.');
@@ -1794,16 +1802,9 @@ async function doLogin(){
     try{
       cred = await firebaseAuth.signInWithEmailAndPassword(email, pass);
     }catch(authErr){
-      if(existingDoc){
-        const newAttempts = (existingDoc.data().failedAttempts||0) + 1;
-        const patch = { failedAttempts: newAttempts, lastFailedAt: new Date().toISOString() };
-        if(newAttempts >= 2){ patch.blocked = true; patch.blockedAt = new Date().toISOString(); patch.blockedReason = 'Bloqueio automático — 2 tentativas de senha incorretas'; }
-        try{ await firebaseDb.collection('team_users').doc(existingDoc.id).update(patch); }catch(e){ console.warn('falha ao registrar tentativa', e); }
-        if(newAttempts >= 2){ err.textContent = 'Senha incorreta. Usuário bloqueado após 2 tentativas — fale com um administrador.'; }
-        else { err.textContent = 'Senha incorreta. Mais '+(2-newAttempts)+' tentativa(s) antes do bloqueio.'; }
-      } else {
-        err.textContent = 'E-mail ou senha inválidos.';
-      }
+      err.textContent = authErr && authErr.code==='auth/too-many-requests'
+        ? 'Muitas tentativas seguidas. Aguarde alguns minutos ou use "Esqueci minha senha".'
+        : authErr && authErr.code==='auth/network-request-failed' ? 'Sem conexão. Tente novamente.' : 'E-mail ou senha inválidos.';
       passInput.value=''; passInput.focus();
       return;
     }
@@ -1825,7 +1826,7 @@ async function doLogin(){
 function renderCurrentUserBox(){
   const box = document.getElementById('current-user-box');
   if(!box || !currentTeamUser) return;
-  const roleLabel = currentTeamUser.role==='admin' ? 'Administrador' : 'Equipe';
+  const roleLabel = ROLE_LABEL[currentTeamUser.role] || 'Equipe';
   try{ const rs=document.getElementById('reads-stat'); if(rs){ rs.style.display = currentTeamUser.role==='admin' ? '' : 'none'; ReadStats.paint(); } }catch(e){}
   box.innerHTML = '<div style="overflow:hidden;"><div style="font-weight:700;font-size:12px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="'+escapeHtml(currentTeamUser.name||'')+'">'+escapeHtml(currentTeamUser.name||currentTeamUser.email||'')+'</div><div class="muted" style="font-size:10.5px;">'+roleLabel+'</div></div><button class="btn btn-ghost btn-sm" id="btn-logout" type="button">Sair</button>';
   const btn = document.getElementById('btn-logout');
@@ -1847,34 +1848,51 @@ async function renderUsers(root, actions){
   actions.querySelector('#btn-new-user').addEventListener('click', openUserForm);
   root.innerHTML = '<div class="card"><div class="card-head"><h3>Equipe com acesso ao app</h3></div>'
     + '<div class="table-wrap"><table><thead><tr>'
-    + '<th>Usuário</th><th>E-mail</th><th>Papel</th><th>Status</th><th>Último acesso</th><th>Acessos</th><th></th>'
-    + '</tr></thead><tbody id="users-tbody"><tr><td colspan="7" class="muted">Carregando…</td></tr></tbody></table></div></div>';
+    + '<th>Usuário</th><th>E-mail</th><th>Perfil</th><th style="text-align:center;">Gerencia usuários</th><th>Status</th><th>Último acesso</th><th>Acessos</th><th></th>'
+    + '</tr></thead><tbody id="users-tbody"><tr><td colspan="8" class="muted">Carregando…</td></tr></tbody></table></div></div>';
   let users = [];
   try{
     const snap = await firebaseDb.collection('team_users').get();
     users = snap.docs.map(function(d){ return {id:d.id, ...d.data()}; });
     users.sort(function(a,b){ return (a.name||'').localeCompare(b.name||'', 'pt-BR'); });
   }catch(e){ console.warn(e); }
+  if(!(currentTeamUser && currentTeamUser.role==='admin')) users = users.filter(function(u){ return u.role!=='admin'; });
   const tbody = document.getElementById('users-tbody');
   if(!tbody) return;
-  if(users.length===0){ tbody.innerHTML = '<tr><td colspan="7" class="muted">Nenhum usuário cadastrado.</td></tr>'; return; }
+  if(users.length===0){ tbody.innerHTML = '<tr><td colspan="8" class="muted">Nenhum usuário cadastrado.</td></tr>'; return; }
   tbody.innerHTML = users.map(function(u){
     const blocked = !!u.blocked;
     const isSelf = currentTeamUser && u.id===currentTeamUser.uid;
+    const iAmAdmin = currentTeamUser && currentTeamUser.role==='admin';
+    const locked = !iAmAdmin && (u.role==='admin' || isSelf);
+    const flagCell = u.role==='admin' ? '<input type="checkbox" checked disabled title="Administrador já gerencia usuários" style="width:18px;height:18px;vertical-align:middle;"/> <span class="muted" style="font-size:11px;">padrão</span>'
+      : u.role==='staff' || !u.role ? '<input type="checkbox" data-manage="'+u.id+'" '+(u.manageUsers===true?'checked':'')+' '+(locked?'disabled':'')+' title="Permitir gerenciar usuários" style="width:18px;height:18px;"/>'
+      : '<span class="muted">—</span>';
     return '<tr>'
       + '<td><div class="flex gap8" style="align-items:center;"><span class="avatar">'+escapeHtml(initials(u.name))+'</span><span>'+escapeHtml(u.name||'—')+(isSelf?' <span class="muted" style="font-size:11px;">(você)</span>':'')+'</span></div></td>'
       + '<td>'+escapeHtml(u.email||'—')+'</td>'
-      + '<td>'+(u.role==='admin'?'Administrador':'Equipe')+'</td>'
+      + '<td>'+(ROLE_LABEL[u.role]||'Equipe')+'</td>'
+      + '<td style="text-align:center;white-space:nowrap;">'+flagCell+'</td>'
       + '<td>'+(blocked?'<span class="badge bad">Bloqueado</span>':(u.mustChangePassword?'<span class="badge warn">Ativo · troca pendente</span>':'<span class="badge good">Ativo</span>'))+'</td>'
       + '<td>'+fmtDateTime(u.lastLoginAt)+'</td>'
     + '<td>'+(u.loginCount||0)+'</td>'
       + '<td><div class="row-actions">'
-      + '<button class="btn btn-ghost btn-sm" data-edit="'+u.id+'">Editar</button>'
+      + (locked ? '<span class="muted" style="font-size:11.5px;">Só o administrador altera</span>' : '<button class="btn btn-ghost btn-sm" data-edit="'+u.id+'">Editar</button>'
       + '<button class="btn btn-ghost btn-sm" data-reset="'+u.id+'" data-email="'+escapeHtml(u.email||'')+'">Redefinir senha</button>'
       + '<button class="btn '+(blocked?'btn-primary':'btn-ghost')+' btn-sm" data-toggle="'+u.id+'" data-blocked="'+(blocked?'1':'0')+'">'+(blocked?'Desbloquear':'Bloquear')+'</button>'
-      + (isSelf ? '' : '<button class="btn btn-ghost btn-sm btn-danger" data-delete="'+u.id+'" data-name="'+escapeHtml(u.name||u.email||'este usuário')+'">Excluir</button>')
+      + (isSelf ? '' : '<button class="btn btn-ghost btn-sm btn-danger" data-delete="'+u.id+'" data-name="'+escapeHtml(u.name||u.email||'este usuário')+'">Excluir</button>'))
       + '</div></td></tr>';
   }).join('');
+  tbody.querySelectorAll('[data-manage]').forEach(function(box){
+    box.addEventListener('change', async function(){
+      box.disabled = true;
+      try{
+        await firebaseDb.collection('team_users').doc(box.dataset.manage).update({ manageUsers: box.checked });
+        showToast(box.checked ? 'Agora pode gerenciar usuários.' : 'Permissão removida.');
+        renderUsers(root, actions);
+      }catch(e){ console.warn(e); box.checked = !box.checked; box.disabled = false; showToast('Falha ao atualizar a permissão.'); }
+    });
+  });
   tbody.querySelectorAll('[data-edit]').forEach(function(btn){
     btn.addEventListener('click', function(){
       var u = users.find(function(x){ return x.id===btn.dataset.edit; });
@@ -1927,6 +1945,11 @@ async function renderUsers(root, actions){
   });
 }
 
+function roleOptions(sel){
+  const iAmAdmin = currentTeamUser && currentTeamUser.role==='admin';
+  return ['staff','colab_recovery','colab_pilates','admin'].filter(r=>r!=='admin'||iAmAdmin).map(r=>'<option value="'+r+'" '+(r===sel?'selected':'')+'>'+ROLE_LABEL[r]+'</option>').join('');
+}
+
 function openEditUserModal(u){
   var isSelf = currentTeamUser && u.id===currentTeamUser.uid;
   openModal(
@@ -1937,7 +1960,7 @@ function openEditUserModal(u){
     + (isSelf
         ? '<p class="muted" style="font-size:11.5px;margin-top:-6px;">Trocar seu próprio e-mail pode pedir para você entrar de novo.</p>'
         : '<p class="muted" style="font-size:11.5px;margin-top:-6px;">Só a própria pessoa pode trocar seu e-mail de login (entrando no app). Para trocar por outra pessoa, altere direto no Firebase Console (Authentication → Users) e depois atualize aqui pra manter os dois sincronizados.</p>')
-    + '<div class="field"><label>Papel</label><select id="eu-role"><option value="staff" '+(u.role!=='admin'?'selected':'')+'>Equipe</option><option value="admin" '+(u.role==='admin'?'selected':'')+'>Administrador</option></select></div>'
+    + '<div class="field"><label>Perfil</label><select id="eu-role">'+roleOptions(u.role||'staff')+'</select></div>'
     + '<p class="err" id="eu-error"></p>'
     + '</div>'
     + '<div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="eu-save">Salvar</button></div>',
@@ -1952,6 +1975,7 @@ function openEditUserModal(u){
         var saveBtn = modalRoot.querySelector('#eu-save'); saveBtn.disabled=true;
         try{
           var patch = { name: name, role: role };
+          if(role!=='staff') patch.manageUsers = false;
           if(isSelf && email && email!==(u.email||'').toLowerCase()){
             await firebaseAuth.currentUser.updateEmail(email);
             patch.email = email;
@@ -1983,7 +2007,7 @@ function openUserForm(){
     + '<div class="field"><label>Nome completo</label><input id="nu-name" placeholder="Nome e sobrenome"/></div>'
     + '<div class="field"><label>E-mail</label><input id="nu-email" type="email" placeholder="email@exemplo.com"/></div>'
     + '<div class="field"><label>Senha inicial</label><input id="nu-pass" type="text" placeholder="mínimo 8 caracteres"/></div>'
-    + '<div class="field"><label>Papel</label><select id="nu-role"><option value="staff">Equipe</option><option value="admin">Administrador</option></select></div>'
+    + '<div class="field"><label>Perfil</label><select id="nu-role">'+roleOptions('staff')+'</select></div>'
     + '<p class="err" id="nu-error"></p>'
     + '</div>'
     + '<div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="nu-save">Salvar</button></div>',
@@ -2004,7 +2028,7 @@ function openUserForm(){
           const secondaryAuth = secondaryApp.auth();
           const cred = await secondaryAuth.createUserWithEmailAndPassword(email, pass);
           await firebaseDb.collection('team_users').doc(cred.user.uid).set({
-            name: name, email: email, role: role, blocked:false, failedAttempts:0,
+            name: name, email: email, role: role, manageUsers:false, blocked:false, failedAttempts:0,
             createdAt:new Date().toISOString(),
             createdByUid: currentTeamUser?currentTeamUser.uid:null,
             createdByName: currentTeamUser?currentTeamUser.name:null,
@@ -2076,7 +2100,7 @@ const VIEW_META = {
 };
 
 function renderView(){
-  if(currentView==='users' && !(typeof currentTeamUser!=='undefined' && currentTeamUser && currentTeamUser.role==='admin')){ currentView='dashboard'; }
+  if(currentView==='users' && !canManageUsers()){ currentView='dashboard'; }
   const meta=VIEW_META[currentView];
   document.getElementById('view-title').textContent=meta.title;
   document.getElementById('view-sub').textContent=meta.sub;
@@ -2846,7 +2870,7 @@ function exportClientsExcel(){
     const spent = transactions.filter(t=>t.type==='receita'&&t.clientId===c.id).reduce((s,t)=>s+Number(t.amount||0),0);
     return {
       'Nome': c.name||'', 'CPF': c.cpf||'', 'Nascimento': c.birthDate?fmtDate(c.birthDate):'', 'Telefone': c.phone||'', 'E-mail': c.email||'',
-      'Categoria': CLIENT_TIERS[c.tier]?.label||'', 'Status': CLIENT_STATUS[c.status||'ativo']?.label||'',
+      'Categoria': CLIENT_TIERS[c.tier]?.label||'', 'Modalidade principal': c.sportMain||'', 'Modalidade secundária': c.sportSecondary||'', 'Status': CLIENT_STATUS[c.status||'ativo']?.label||'',
       'Sessões concluídas': appts.filter(a=>a.status==='concluido').length, 'Agendadas (futuras)': appts.filter(a=>a.status==='agendado' && a.date && a.date>=new Date().toLocaleDateString('sv-SE')).length, 'Total gasto (R$)': spent, 'Cadastrado em': c.createdAt?fmtDate((c.createdAt||'').slice(0,10)):''
     };
   });
@@ -2855,6 +2879,7 @@ function exportClientsExcel(){
 
 function renderClients(root, actions){
   actions.innerHTML = `<button class="btn" id="btn-export-clients">${icon('download')}<span>Exportar Excel</span></button><button class="btn" id="btn-suggest-tier">${icon('ranking')}<span>Sugerir categorias</span></button><button class="btn btn-primary" id="btn-new-client">${icon('plus')}<span>Novo cliente</span></button>`;
+  if(isColab()) actions.querySelectorAll('#btn-export-clients,#btn-suggest-tier').forEach(b=>b.style.display='none');
   actions.querySelector('#btn-new-client').addEventListener('click', ()=>openClientForm());
   actions.querySelector('#btn-suggest-tier').addEventListener('click', suggestClientTiers);
   actions.querySelector('#btn-export-clients').addEventListener('click', exportClientsExcel);
@@ -2912,6 +2937,7 @@ function renderClients(root, actions){
               <td><span class="badge ${CLIENT_STATUS[c.status||'ativo']?.cls}">${CLIENT_STATUS[c.status||'ativo']?.label}</span></td>
               <td><div class="row-actions">
                 <button class="btn btn-ghost icon-btn" data-history="${c.id}" title="Histórico de sessões">${icon('agenda')}</button>
+                <button class="btn btn-ghost icon-btn" data-wel="${c.id}" title="Enviar boas-vindas">${icon('whatsapp')}</button>
                 <button class="btn btn-ghost icon-btn" data-edit="${c.id}">${icon('edit')}</button>
                 <button class="btn btn-ghost icon-btn btn-danger" data-del="${c.id}">${icon('trash')}</button>
               </div></td>
@@ -2921,11 +2947,20 @@ function renderClients(root, actions){
       </div>
     </div>
   `;
+  if(isColab()){
+    const table=root.querySelector('table');
+    if(table){
+      const heads=[...table.querySelectorAll('thead th')], drop=heads.map((th,i)=>({i,k:th.dataset.sort})).filter(x=>x.k==='tier'||x.k==='spent').map(x=>x.i);
+      table.querySelectorAll('tr').forEach(tr=>drop.slice().reverse().forEach(i=>tr.children[i]&&tr.children[i].remove()));
+    }
+    root.querySelectorAll('[data-edit]').forEach(b=>b.remove());
+  }
   const searchEl = root.querySelector('#client-search');
   if(searchEl) searchEl.addEventListener('input', e=>{ clientSearch=e.target.value; clearTimeout(window.__clientSearchDebounce); window.__clientSearchDebounce=setTimeout(()=>{ renderClients(root,actions); const freshSearchEl=root.querySelector('#client-search'); if(freshSearchEl){ freshSearchEl.focus(); freshSearchEl.selectionStart=freshSearchEl.selectionEnd=freshSearchEl.value.length; } }, 150); });
   bindSortHeaders(root, clientSort, ()=>renderClients(root,actions));
   const emptyBtn = root.querySelector('#empty-new-client'); if(emptyBtn) emptyBtn.addEventListener('click', ()=>openClientForm());
-  root.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click', ()=>openClientForm(clients.find(c=>c.id===b.dataset.edit))));
+  root.querySelectorAll('[data-wel]').forEach(b=>b.addEventListener('click', ()=>waOpen('recovery','boasvindas',Store.data.clients.find(c=>c.id===b.dataset.wel))));
+    root.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click', ()=>openClientForm(clients.find(c=>c.id===b.dataset.edit))));
   root.querySelectorAll('[data-history]').forEach(b=>b.addEventListener('click', ()=>openClientSessionsHistory(b.dataset.history)));
   root.querySelectorAll('[data-scheduled]').forEach(b=>b.addEventListener('click', ()=>openClientScheduledSessions(b.dataset.scheduled)));
   root.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click', ()=>{
@@ -2960,6 +2995,17 @@ function isValidCPF(v){
   return d.length===0 || d.length===11;
 }
 
+/* ---------- MODALIDADES ESPORTIVAS (cliente Recovery e aluno Pilates) ---------- */
+const SPORTS=['Atletismo','Basquete','Beach tennis','Boxe','Caminhada','Capoeira','Ciclismo','Corrida','CrossFit','Dança','Futebol','Futevôlei','Futsal','Ginástica','Handebol','Hidroginástica','Jiu-jítsu','Judô','Karatê','Muay thai','Musculação','Natação','Peteca','Pilates','Skate','Surfe','Tênis','Tênis de mesa','Treinamento funcional','Triatlo','Vôlei','Vôlei de praia','Yoga'].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+function sportOptions(cur){
+  const list=SPORTS.concat('Outro');
+  if(cur && !list.includes(cur)) list.push(cur);
+  return '<option value="">—</option>'+list.map(s=>'<option value="'+escapeHtml(s)+'" '+(s===cur?'selected':'')+'>'+escapeHtml(s)+'</option>').join('');
+}
+function sportFields(prefix,obj){
+  return '<div class="field-row"><div class="field"><label>Modalidade principal</label><select id="'+prefix+'-sport1">'+sportOptions(obj?.sportMain||'')+'</select></div><div class="field"><label>Modalidade secundária</label><select id="'+prefix+'-sport2">'+sportOptions(obj?.sportSecondary||'')+'</select></div></div>';
+}
+
 function openClientForm(existing){
   const isEdit=!!existing;
   openModal(`
@@ -2974,6 +3020,7 @@ function openClientForm(existing){
         <div class="field"><label>Telefone</label><input id="f-phone" value="${escapeHtml(existing?.phone||'')}" placeholder="(11) 90000-0000"/></div>
         <div class="field"><label>E-mail</label><input id="f-email" type="email" value="${escapeHtml(existing?.email||'')}" placeholder="nome@email.com"/></div>
       </div>
+      ${waWelcomeFields('f',!isEdit)}
       <div class="field-row">
         <div class="field"><label>Status</label>
           <select id="f-status"><option value="ativo" ${!existing||existing.status==='ativo'?'selected':''}>Ativo</option><option value="inativo" ${existing?.status==='inativo'?'selected':''}>Inativo</option></select>
@@ -2987,13 +3034,16 @@ function openClientForm(existing){
           </select>
         </div>
       </div>
+      ${sportFields('f',existing)}
       <div class="field"><label>Observações clínicas</label><textarea id="f-notes" placeholder="Diagnóstico, restrições, histórico...">${escapeHtml(existing?.notes||'')}</textarea></div>
     </div>
     <div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="f-save">${icon('check')}Salvar</button></div>
   `, root=>{
+    if(isColab()){ ['#f-status','#f-tier'].forEach(q=>root.querySelector(q).closest('.field').style.display='none'); }
     const cpfInput = root.querySelector('#f-cpf');
     cpfInput.addEventListener('input', ()=>{ cpfInput.value = formatCPF(cpfInput.value); });
     forceUpperCase(root.querySelector('#f-name'));
+    waWelcomeBind(root,'f','recovery','#f-name','#f-phone');
     root.querySelector('#f-save').addEventListener('click', async ()=>{
       const name=root.querySelector('#f-name').value.trim().toUpperCase();
       if(!name){ showToast('Informe o nome do cliente'); return; }
@@ -3001,20 +3051,23 @@ function openClientForm(existing){
       if(!isValidCPF(cpf)){ showToast('CPF incompleto — use os 11 dígitos'); return; }
       const email = root.querySelector('#f-email').value.trim();
       const birthDate = root.querySelector('#f-birth').value;
-      const payload={ name, cpf, birthDate, phone:root.querySelector('#f-phone').value.trim(), email, status:root.querySelector('#f-status').value, tier:root.querySelector('#f-tier').value||null, notes:root.querySelector('#f-notes').value.trim() };
+      const payload={ name, cpf, birthDate, phone:root.querySelector('#f-phone').value.trim(), email, status:root.querySelector('#f-status').value, tier:root.querySelector('#f-tier').value||null, notes:root.querySelector('#f-notes').value.trim(), sportMain:root.querySelector('#f-sport1').value, sportSecondary:root.querySelector('#f-sport2').value };
+      if(payload.sportMain && payload.sportMain===payload.sportSecondary){ showToast('A modalidade secundária deve ser diferente da principal'); return; }
       // Só fecha o modal/avisa sucesso depois de CONFIRMADO que gravou no banco. Se falhar,
       // o modal continua aberto com os dados preenchidos — nada é perdido, o usuário só tenta de novo.
       const btnSave = root.querySelector('#f-save');
       if(btnSave) btnSave.disabled = true;
+      const welcome = waWelcomePrepare(root,'f','recovery',name,payload.phone);
       try{
         if(isEdit) await Store.update('clients', existing.id, payload); else await Store.add('clients', payload);
       }catch(e){
+        if(welcome) welcome.cancel();
         console.warn('Falha ao salvar cliente no banco', e);
         showToast('Não foi possível salvar o cliente — verifique a conexão e tente novamente. Os dados preenchidos continuam aqui.');
         if(btnSave) btnSave.disabled = false;
         return;
       }
-      showToast(isEdit?'Cliente atualizado':'Cliente cadastrado'); closeModal();
+      showToast(isEdit?'Cliente atualizado':'Cliente cadastrado'); closeModal(); if(welcome) welcome.go();
     });
   });
 }
@@ -3606,13 +3659,13 @@ function apptRowHTML(a, withDate){
     <td class="tnum">${a.time||'—'}</td>
     <td class="cell-strong">${a.gcalSource==='google'?`<span class="badge ${a.needsReview?'warn':'muted'}" title="${a.needsReview?'Importado do Google Agenda — revisar cliente/serviço':'Importado do Google Agenda'}">G</span> `:''}${escapeHtml(a.clientName)}</td>
     <td>${escapeHtml(a.serviceName)||'—'}</td>
-    <td class="tnum">${fmtMoney(a.price)}</td>
+    ${isColab()?'':`<td class="tnum">${fmtMoney(a.price)}</td>`}
     <td><span class="badge ${APPT_STATUS[a.status]?.cls}">${APPT_STATUS[a.status]?.label}</span></td>
-    <td><span class="badge ${PAY_STATUS[a.paymentStatus||'pendente']?.cls}">${PAY_STATUS[a.paymentStatus||'pendente']?.label}</span></td>
-    <td><button type="button" class="badge-btn badge ${NFSE_STATUS[nfseKey]?.cls}" data-nfse="${a.id}" title="Clique para alternar o status da NFS-e">${NFSE_STATUS[nfseKey]?.label}</button></td>
+    ${isColab()?'':`<td><span class="badge ${PAY_STATUS[a.paymentStatus||'pendente']?.cls}">${PAY_STATUS[a.paymentStatus||'pendente']?.label}</span></td>
+    <td><button type="button" class="badge-btn badge ${NFSE_STATUS[nfseKey]?.cls}" data-nfse="${a.id}" title="Clique para alternar o status da NFS-e">${NFSE_STATUS[nfseKey]?.label}</button></td>`}
     <td><div class="row-actions">
       ${a.status==='agendado'?`<button class="btn btn-sm" data-done="${a.id}">Concluir</button>`:''}
-      <button class="btn btn-ghost icon-btn" data-edit="${a.id}">${icon('edit')}</button>
+      ${isColab()&&a.status==='concluido'?'':`<button class="btn btn-ghost icon-btn" data-edit="${a.id}">${icon('edit')}</button>`}
       <button class="btn btn-ghost icon-btn btn-danger" data-del="${a.id}">${icon('trash')}</button>
     </div></td>
   </tr>`;
@@ -3732,7 +3785,7 @@ ${(()=>{
 <div class="card-body tight">
 ${list.length===0 ? `<div class="empty">${icon('agenda')}<p>Nenhum agendamento nesta visão.</p></div>` :
 `<div class="table-wrap"><table>
-<thead><tr>${agendaSortTh('date','Data')}${agendaSortTh('time','Hora')}${agendaSortTh('clientName','Cliente')}${agendaSortTh('serviceName','Serviço')}${agendaSortTh('price','Valor')}${agendaSortTh('status','Status')}${agendaSortTh('paymentStatus','Pagamento')}${agendaSortTh('nfseStatus','NFS-e')}<th></th></tr></thead>
+<thead><tr>${agendaSortTh('date','Data')}${agendaSortTh('time','Hora')}${agendaSortTh('clientName','Cliente')}${agendaSortTh('serviceName','Serviço')}${isColab()?'':agendaSortTh('price','Valor')}${agendaSortTh('status','Status')}${isColab()?'':agendaSortTh('paymentStatus','Pagamento')+agendaSortTh('nfseStatus','NFS-e')}<th></th></tr></thead>
 <tbody>${list.map(a=>apptRowHTML(a, true)).join('')}</tbody>
 </table></div>`}
         </div>
@@ -3819,7 +3872,7 @@ ${list.length===0 ? `<div class="empty">${icon('agenda')}<p>Nenhum agendamento n
         <div class="card-body tight">
           ${selectedList.length===0? `<div class="empty">${icon('agenda')}<p>Nenhum agendamento neste dia.</p></div>` :
           `<div class="table-wrap"><table>
-            <thead><tr><th>Hora</th><th>Cliente</th><th>Serviço</th><th>Valor</th><th>Status</th><th>Pagamento</th><th>NFS-e</th><th></th></tr></thead>
+            <thead><tr><th>Hora</th><th>Cliente</th><th>Serviço</th>${isColab()?'':'<th>Valor</th>'}<th>Status</th>${isColab()?'':'<th>Pagamento</th><th>NFS-e</th>'}<th></th></tr></thead>
             <tbody>${selectedList.map(a=>apptRowHTML(a, false)).join('')}</tbody>
           </table></div>`}
         </div>
@@ -3895,23 +3948,30 @@ renderAgenda(root,actions);
   if(exportAgendaBtn) exportAgendaBtn.addEventListener('click', ()=>exportAgendaExcel(exportList));
 }
 
-async function completeAppointment(appt){
+function completeAppointment(appt){
   if(!appt) return;
-  if(!confirm('Marcar este agendamento como concluído?\nO pagamento será registrado automaticamente como PAGO e lançado no Financeiro como receita, na data do agendamento.')) return;
+  openModal('<div class="modal-head"><h3>Concluir agendamento</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body"><p style="margin:0 0 12px;font-size:13px">'+escapeHtml(appt.clientName||'')+' · '+escapeHtml(appt.serviceName||'')+'.'+(isColab()?' A sessão será registrada como realizada.':' O pagamento será registrado como <strong>PAGO</strong> e lançado no Financeiro como receita, na data do agendamento.')+'</p>'+waFuField('cp-fu','')+'</div><div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="cp-ok">'+icon('check')+'Concluir</button></div>', root=>{
+    waFuFieldBind(root);
+    root.querySelector('#cp-ok').addEventListener('click', ()=>{ const due=root.querySelector('#cp-fu').value; closeModal(); finishAppointment(appt, due); });
+  });
+}
+
+async function finishAppointment(appt, followUpDate){
   // Grava primeiro no banco — só chama a API do Google DEPOIS de confirmado.
   try{
-    await Store.update('appointments', appt.id, {status:'concluido', paymentStatus:'pago'});
+    await Store.update('appointments', appt.id, isColab() ? {status:'concluido', revenuePending:true} : {status:'concluido', paymentStatus:'pago'});
   }catch(e){
     console.warn('Falha ao salvar conclusão do agendamento no banco', e);
     showToast('Não foi possível concluir o agendamento — verifique a conexão e tente novamente.');
     return;
   }
   GCal._ensureToken(); // renovação do token só depois do agendamento já estar salvo no banco
+  if(followUpDate) await waFuSave('recovery', appt.id, waApptFuData(appt), followUpDate);
   await syncApptRevenue({...appt, status:'concluido'});
   let gcalOk = true;
   try{ gcalOk = await GCal.syncUpsert({...appt, status:'concluido'}); }
   catch(e){ console.warn('Falha ao sincronizar conclusão com o Google Agenda', e); gcalOk = false; }
-  showToast((gcalOk===false && GCal.isConnected()) ? 'Agendamento concluído e pago — falha ao sincronizar com o Google Agenda, será tentado de novo na próxima edição' : 'Agendamento concluído e pago');
+  showToast(isColab() ? 'Sessão registrada' : (gcalOk===false && GCal.isConnected()) ? 'Agendamento concluído e pago — falha ao sincronizar com o Google Agenda, será tentado de novo na próxima edição' : 'Agendamento concluído e pago');
 }
 
 // Mantém o lançamento de receita do Financeiro sincronizado com um agendamento:
@@ -3920,7 +3980,7 @@ async function completeAppointment(appt){
 // - se não está mais concluído, remove o lançamento de receita ligado a ele (não deve
 //   contar como receita um agendamento agendado, cancelado ou faltou).
 async function syncApptRevenue(appt){
-  if(!appt || !appt.id) return;
+  if(!appt || !appt.id || isColab()) return;
   const existing = (Store.data.transactions||[]).find(t=>t.appointmentId===appt.id);
   if(appt.status==='concluido'){
     const fields = {type:'receita', amount:Number(appt.price)||0, description:`${appt.clientName} — ${appt.serviceName}`, category:'Atendimento', date: appt.date, method: existing?.method||'—', clientId:appt.clientId, clientName:appt.clientName, serviceId:appt.serviceId, serviceName:appt.serviceName, appointmentId:appt.id};
@@ -3932,10 +3992,11 @@ async function syncApptRevenue(appt){
 }
 
 function openApptForm(existing){
+  if(isColab() && existing && existing.status==='concluido'){ showToast('Sessão já realizada: só a equipe pode alterar.'); return; }
   const isEdit=!!existing;
   const {clients, services} = Store.data;
   const clientItems = clients.map(c=>({id:c.id, label:c.name}));
-  const serviceItems = services.map(s=>({id:s.id, label:s.name, sub:fmtMoney(s.price), price:s.price, duration:s.duration}));
+  const serviceItems = services.map(s=>({id:s.id, label:s.name, sub:isColab()?'':fmtMoney(s.price), price:s.price, duration:s.duration}));
   const existingService = existing ? services.find(s=>s.id===existing.serviceId) : null;
   const defaultDuration = existing?.duration ?? existingService?.duration ?? services[0]?.duration ?? 50;
   openModal(`
@@ -3964,10 +4025,14 @@ function openApptForm(existing){
           <select id="f-nfse">${NFSE_STATUS_ORDER.map(k=>`<option value="${k}" ${(existing?.nfseStatus||'pendente')===k?'selected':''}>${NFSE_STATUS[k].label}</option>`).join('')}</select>
         </div>
       </div>
+      <div id="f-fu-wrap">${waFuField('f-fu', existing ? waFuGet('recovery', existing.id)?.dueDate : '')}</div>
       <div class="field"><label>Observações</label><textarea id="f-notes">${escapeHtml(existing?.notes||'')}</textarea></div>
     </div>
     <div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="f-save">${icon('check')}Salvar</button></div>
   `, root=>{
+    if(isColab()){ ['#f-price','#f-nfse'].forEach(q=>{ root.querySelector(q).closest('.field').style.display='none'; }); }
+    const fuSync=()=>{ root.querySelector('#f-fu-wrap').style.display = root.querySelector('#f-status').value==='concluido' ? '' : 'none'; };
+    root.querySelector('#f-status').addEventListener('change', fuSync); fuSync(); waFuFieldBind(root);
     wireSearchableSelect(root, 'f-client', clientItems);
     wireSearchableSelect(root, 'f-service', serviceItems, item=>{
       // Ao escolher/trocar o serviço num agendamento NOVO, preenche o padrão (preço e
@@ -3987,6 +4052,13 @@ function openApptForm(existing){
       // 1) Grava primeiro no banco — a API do Google só é chamada DEPOIS de confirmado que o
       // agendamento foi salvo no Firestore. Se a gravação falhar, o modal continua aberto com
       // os dados preenchidos (nada é perdido) para o usuário tentar salvar de novo.
+      if(isColab()){
+        payload.price = existing && existing.serviceId===serviceId ? existing.price : (Number(service?.price)||0);
+        payload.paymentStatus = existing?.paymentStatus||'pendente';
+        payload.nfseStatus = existing?.nfseStatus||'pendente';
+        if(status==='concluido') payload.revenuePending = true;
+        delete payload.needsReview;
+      }
       const btnSave = root.querySelector('#f-save');
       if(btnSave) btnSave.disabled = true;
       let apptId = existing?.id;
@@ -4006,6 +4078,7 @@ function openApptForm(existing){
       try{ gcalOk = await GCal.syncUpsert({...(existing||{}), ...payload, id:apptId}); }
       catch(e){ console.warn('Falha ao sincronizar agendamento com o Google Agenda', e); gcalOk = false; }
       await syncApptRevenue({...payload, id:apptId});
+      await waFuSave('recovery', apptId, waApptFuData(payload), status==='concluido' ? root.querySelector('#f-fu').value : '');
       showToast((gcalOk===false && GCal.isConnected()) ? (isEdit?'Agendamento atualizado — falha ao sincronizar com o Google Agenda, será tentado de novo na próxima edição':'Agendamento criado — falha ao sincronizar com o Google Agenda, será tentado de novo na próxima edição') : (isEdit?'Agendamento atualizado':'Agendamento criado'));
       closeModal();
     });
@@ -4547,152 +4620,172 @@ function renderRanking(root, actions){
   });
 }
 
-/* ---------- WHATSAPP ---------- */
-let waMessage = 'Olá {{nome}}! Aqui é da Elite Lab Recovery 🧡 Passando pra lembrar da sua próxima sessão de recovery. Qualquer dúvida, é só chamar por aqui!';
-let waSelected = null; // Set of client ids — initialized on first render
-let waSearch = '';
-let waTierFilter = 'all';
-
-function waDigits(phone){ return (phone||'').replace(/\D/g,''); }
-function waRender(name){ return (waMessage||'').split('{{nome}}').join(name || 'Cliente'); }
-function waFirstName(name){ return (name||'').trim().split(/\s+/)[0] || 'Cliente'; }
-function waExportCampaignJson(list){
-  const data = list.map(c=>({ nome:c.name, telefone:c.phone, mensagem: waRender(waFirstName(c.name)) }));
-  const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = 'campanha.json';
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  setTimeout(()=>URL.revokeObjectURL(url), 1000);
+/* ---------- WHATSAPP (Recovery e Pilates) ---------- */
+const WA_KINDS=[['boasvindas','Boas-vindas','Enviada no cadastro ou pelo ícone na ficha.'],['reativacao','Reativação','Convite para quem está sem vir.'],['followup','Follow-up (acompanhamento)','Usada na data de acompanhamento informada no encerramento.']];
+const WA_DEFAULTS={
+  recovery:{
+    boasvindas:'Olá, {{nome}}!\n\nHoje você deu um passo importante pela sua saúde, e é uma alegria que tenha escolhido a Elite Lab Recovery para isso.\n\nA partir de agora você faz parte da Elite. Aqui o seu corpo, a sua recuperação e o seu bem-estar são levados a sério, e cada sessão é pensada para você.\n\nSempre que precisar, chame por aqui. Seja muito bem-vindo(a)!',
+    reativacao:'Olá, {{nome}}! Sentimos sua falta na Elite Lab Recovery. Sua última sessão foi em {{ultima_data}}. Que tal agendar uma nova para cuidar da sua recuperação?',
+    followup:'Olá, {{nome}}! Aqui é da Elite Lab Recovery. Como você está se sentindo depois da sessão de {{ultimo_servico}} em {{ultima_data}}?'
+  },
+  pilates:{
+    boasvindas:'Olá, {{nome}}!\n\nVocê acaba de tomar uma decisão importante pela sua saúde, e é uma alegria que tenha escolhido a Elite Lab Pilates para isso.\n\nA partir de agora você faz parte da Elite. Aqui cada aula respeita o seu ritmo e cuida da sua postura, força e qualidade de vida, com atenção de verdade em você.\n\nSempre que precisar, chame por aqui. Seja muito bem-vindo(a)!',
+    reativacao:'Olá, {{nome}}! Sentimos sua falta na Elite Lab Pilates. Sua última aula foi em {{ultima_data}}. Vamos retomar? Posso ver um horário para você.',
+    followup:'Olá, {{nome}}! Aqui é da Elite Lab Pilates. Como você está se sentindo depois da aula de {{ultima_data}}?'
+  }
+};
+const waDraft={}, waState={recovery:{days:30,q:''},pilates:{days:30,q:''}};
+function waSettings(){ return Store.data.settings||[]; }
+function waTemplate(svc,kind){ const s=waSettings().find(x=>x.id==='wa_'+svc+'_'+kind); return s&&String(s.text||'').trim()?s.text:WA_DEFAULTS[svc][kind]; }
+function waPhone(p){ let d=String(p||'').replace(/\D/g,''); if(d.length<10) return ''; if(d.length<=11) d='55'+d; return d; }
+function waTitle(n){ return String(n||'').trim().toLowerCase().split(/\s+/).map((w,i)=>i&&/^(de|da|do|das|dos|e)$/.test(w)?w:w.charAt(0).toUpperCase()+w.slice(1)).join(' '); }
+function waDays(d){ return d?Math.max(0,Math.round((new Date(todayISO()+'T12:00:00')-new Date(d+'T12:00:00'))/86400000)):null; }
+function waHist(svc,id){
+  const list=[];
+  if(svc==='recovery'){
+    (Store.data.appointments||[]).forEach(a=>{ if(a.clientId===id&&a.status==='concluido'&&a.date) list.push({date:a.date,service:a.serviceName||''}); });
+  } else {
+    (Store.data.pilatesLessons||[]).forEach(l=>{ const a=(l.att||{})[id]; if(a&&(a.s==='presenca'||a.s==='reposicao')&&l.date) list.push({date:l.date,service:l.className||'Pilates'}); });
+  }
+  return list.sort((a,b)=>b.date.localeCompare(a.date))[0]||{date:'',service:''};
 }
-function waConfirmAndExport(root){
-  const {clients} = Store.data;
-  const selectedClients = clients.filter(c=>waSelected.has(c.id));
-  if(selectedClients.length===0){ showToast('Selecione ao menos um destinatário'); return; }
-  openModal(`
-    <div class="modal-head"><h3>Confirmar envio</h3><button class="btn btn-ghost icon-btn" data-close-modal>${icon('close')}</button></div>
-    <div class="modal-body">
-      <label style="font-size:12px;font-weight:600;color:var(--ink-soft);display:block;margin-bottom:6px;">Texto padrão da mensagem</label>
-      <div style="background:var(--surface-2);border-radius:10px;padding:12px 14px;font-size:13px;color:var(--ink-soft);white-space:pre-wrap;margin-bottom:14px;">${escapeHtml(waMessage)}</div>
-      <label style="font-size:12px;font-weight:600;color:var(--ink-soft);display:block;margin-bottom:6px;">Destinatários (${selectedClients.length})</label>
-      <div class="table-wrap" style="max-height:260px;overflow-y:auto;">
-        <table><tbody>${selectedClients.map(c=>`<tr><td>${escapeHtml(c.name)}</td></tr>`).join('')}</tbody></table>
-      </div>
-    </div>
-    <div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="wa-confirm-export">${icon('check')}Confirmar e exportar</button></div>
-  `, mroot=>{
-    mroot.querySelector('#wa-confirm-export').addEventListener('click', ()=>{
-      waExportCampaignJson(selectedClients);
-      closeModal();
-      showToast('Arquivo campanha.json exportado');
-    });
+/* Emojis e símbolos chegam como um losango com "?" no link do WhatsApp: são retirados (acentos permanecem). */
+function waPlain(t){ return String(t).replace(/[\u{10000}-\u{10FFFF}\u{2190}-\u{2BFF}\u{FE0F}\u{200D}\u{FFFD}]/gu,'').replace(/[ \t]{2,}/g,' ').replace(/[ \t]+$/gm,''); }
+function waFill(text,person,hist){
+  const full=waTitle(person.name), days=waDays(hist.date);
+  const v={nome:full.split(' ')[0]||'', nome_completo:full, ultima_data:hist.date?fmtDate(hist.date):'', ultimo_servico:hist.service?waTitle(hist.service):'', dias_sem_vir:days==null?'':String(days)};
+  return waPlain(String(text||'').replace(/\{\{(\w+)\}\}/g,(m,k)=>k in v?v[k]:m));
+}
+function waUrl(svc,kind,person,hist){
+  const ph=waPhone(person.phone); if(!ph) return '';
+  return 'https://wa.me/'+ph+'?text='+encodeURIComponent(waFill(waTemplate(svc,kind),person,hist||waHist(svc,person.id)));
+}
+function waOpen(svc,kind,person,hist){
+  const h=hist||waHist(svc,person.id), u=waUrl(svc,kind,person,h);
+  if(!u){ showToast('Telefone ausente ou incompleto (use DDD + número).'); return; }
+  if(!h.date && /\{\{(ultima_data|ultimo_servico|dias_sem_vir)\}\}/.test(waTemplate(svc,kind))) showToast('Sem histórico de sessão — confira o texto antes de enviar.');
+  window.open(u,'_blank','noopener');
+}
+
+/* boas-vindas no cadastro */
+function waWelcomeFields(prefix,isNew){
+  return '<div class="field" style="display:flex;flex-direction:row;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1.5px solid var(--accent);background:var(--accent-soft);border-radius:12px;padding:12px 14px"><label style="display:flex;gap:10px;align-items:center;margin:0;cursor:pointer;font-weight:700;color:var(--accent-strong)"><input type="checkbox" id="'+prefix+'-welcome" '+(isNew?'checked':'')+' style="width:18px;height:18px;accent-color:var(--accent)"/><span style="display:inline-flex;width:22px;height:22px">'+icon('whatsapp').replace('<svg','<svg width="22" height="22" style="fill:none;stroke:currentColor"')+'</span>Enviar boas-vindas</label><button type="button" class="btn btn-sm" id="'+prefix+'-welcome-now">Enviar agora</button></div>';
+}
+function waWelcomeBind(root,prefix,svc,nameSel,phoneSel){
+  const person=()=>({id:'',name:root.querySelector(nameSel).value.trim(),phone:root.querySelector(phoneSel).value});
+  root.querySelector('#'+prefix+'-welcome-now').addEventListener('click',()=>{ if(!person().name){ showToast('Informe o nome primeiro.'); return; } waOpen(svc,'boasvindas',person(),{date:'',service:''}); });
+}
+/* Depois de salvar, pergunta se quer enviar. O WhatsApp só abre no clique do popup. */
+function waWelcomePrepare(root,prefix,svc,name,phone){
+  if(!root.querySelector('#'+prefix+'-welcome').checked) return null;
+  return { go(){ waWelcomeAsk(svc,{id:'',name,phone}); }, cancel(){} };
+}
+function waWelcomeAsk(svc,person){
+  const hist={date:'',service:''}, ok=!!waPhone(person.phone), nome=waTitle(person.name);
+  openModal('<div class="modal-head"><h3>Enviar boas-vindas?</h3><button class="btn btn-ghost icon-btn" data-close-modal>'+icon('close')+'</button></div><div class="modal-body">'
+    +'<p style="margin:0 0 10px;font-size:14px">Deseja enviar a mensagem de boas-vindas para <strong>'+escapeHtml(nome)+'</strong>?</p>'
+    +(ok?'<div style="background:var(--surface-2);border-radius:10px;padding:12px 14px;font-size:13px;color:var(--ink-soft);white-space:pre-wrap">'+escapeHtml(waFill(waTemplate(svc,'boasvindas'),person,hist))+'</div>'
+        :'<p class="err" style="margin:0">Cadastro salvo sem telefone válido (DDD + número), por isso não é possível enviar.</p>')
+    +'</div><div class="modal-foot"><button class="btn" data-close-modal>Agora não</button>'+(ok?'<button class="btn btn-primary" id="wa-welcome-go">'+icon('whatsapp')+'Enviar pelo WhatsApp</button>':'')+'</div>', m=>{
+    const b=m.querySelector('#wa-welcome-go'); if(b) b.addEventListener('click',()=>{ waOpen(svc,'boasvindas',person,hist); closeModal(); });
   });
 }
 
-function renderWhatsapp(root, actions){
+/* follow-ups: documentos em 'settings' (kind 'followup'), já carregados na abertura do app */
+function waFuId(svc,ref){ return 'fu_'+svc+'_'+ref; }
+function waFuGet(svc,ref){ return waSettings().find(x=>x.id===waFuId(svc,ref)); }
+async function waFuSave(svc,ref,data,due){
+  const old=waFuGet(svc,ref);
+  try{
+    if(!due){ if(old){ if(isColab()) await Store.upsert('settings',old.id,{doneAt:todayISO()}); else await Store.remove('settings',old.id); } return; }
+    await Store.upsert('settings',waFuId(svc,ref),Object.assign({kind:'followup',service:svc,ref,dueDate:due,doneAt:old&&old.dueDate===due?(old.doneAt||''):''},data));
+  }catch(e){ console.warn('follow-up',e); showToast('O follow-up não foi salvo — verifique a conexão.'); }
+}
+function waFuPending(svc){
+  const appts=Store.data.appointments||[];
+  return waSettings().filter(f=>f.kind==='followup'&&!f.doneAt&&(!svc||f.service===svc)
+      &&(f.service!=='recovery'||appts.some(a=>a.id===f.ref&&a.status==='concluido')))
+    .sort((a,b)=>String(a.dueDate).localeCompare(String(b.dueDate)));
+}
+function waFuPerson(f){
+  const src=f.service==='recovery'?Store.data.clients:Store.data.pilatesStudents;
+  const p=(src||[]).find(x=>x.id===f.personId);
+  return {id:f.personId,name:(p&&p.name)||f.name||'',phone:(p&&p.phone)||f.phone||''};
+}
+function waFuTable(list,showService){
+  return '<div class="table-wrap fu-table"><table><thead><tr><th>Contato</th>'+(showService?'<th>Área</th>':'')+'<th>Última sessão</th><th>Follow-up</th><th style="text-align:right">WhatsApp</th></tr></thead><tbody>'
+    +list.map(f=>{ const p=waFuPerson(f), late=f.dueDate<todayISO();
+      return '<tr><td class="cell-strong">'+escapeHtml(p.name)+'</td>'+(showService?'<td><span class="badge muted">'+(f.service==='recovery'?'Recovery':'Pilates')+'</span></td>':'')
+        +'<td>'+escapeHtml(f.lastService||'—')+'<div class="muted" style="font-size:11px">'+(f.lastDate?fmtDate(f.lastDate):'')+'</div></td><td><span class="badge '+(late?'bad':f.dueDate===todayISO()?'warn':'muted')+'">'+fmtDate(f.dueDate)+'</span></td>'
+        +'<td><div class="row-actions" style="justify-content:flex-end"><button class="btn btn-sm btn-primary" data-fu-wa="'+f.id+'" title="Enviar acompanhamento">'+icon('whatsapp')+'</button><button class="btn btn-sm" data-fu-done="'+f.id+'" title="Marcar como feito">'+icon('check')+'</button></div></td></tr>';
+    }).join('')+'</tbody></table></div>';
+}
+function waFuBind(root,after){
+  root.querySelectorAll('[data-fu-wa]').forEach(b=>b.addEventListener('click',()=>{ const f=waSettings().find(x=>x.id===b.dataset.fuWa); if(f) waOpen(f.service,'followup',waFuPerson(f),{date:f.lastDate||'',service:f.lastService||''}); }));
+  root.querySelectorAll('[data-fu-done]').forEach(b=>b.addEventListener('click',async()=>{ b.disabled=true; try{ await Store.upsert('settings',b.dataset.fuDone,{doneAt:todayISO()}); if(after) after(b); showToast('Follow-up concluído.'); }catch(e){ b.disabled=false; showToast('Não foi possível salvar.'); } }));
+}
+function waFuField(id,value){
+  return '<div class="field"><label>Data do follow-up <span class="hint">(opcional)</span></label><input id="'+id+'" type="date" value="'+escapeHtml(value||'')+'"/><div class="flex gap6" style="margin-top:6px">'+[7,15,30].map(n=>'<button type="button" class="btn btn-sm" data-fu-plus="'+n+'" data-for="'+id+'">+'+n+' dias</button>').join('')+'</div></div>';
+}
+function waFuFieldBind(root){
+  root.querySelectorAll('[data-fu-plus]').forEach(b=>b.addEventListener('click',()=>{ const d=new Date(); d.setDate(d.getDate()+Number(b.dataset.fuPlus)); root.querySelector('#'+b.dataset.for).value=d.toLocaleDateString('sv-SE'); }));
+}
+function waApptFuData(a){
+  const c=(Store.data.clients||[]).find(x=>x.id===a.clientId)||{};
+  return {personId:a.clientId,name:c.name||a.clientName||'',phone:c.phone||'',lastService:a.serviceName||'',lastDate:a.date||''};
+}
+
+/* tela (uma por área) */
+function renderWaPage(svc,root,actions){
   actions.innerHTML='';
-  const {clients} = Store.data;
-  const withPhone = clients.filter(c=>waDigits(c.phone));
-  if(waSelected===null){ waSelected = new Set(withPhone.filter(c=>c.status!=='inativo').map(c=>c.id)); }
-  const noPhoneCount = clients.length - withPhone.length;
-
-  const computeFiltered = ()=> withPhone.filter(c=>{
-    if(waTierFilter!=='all' && (c.tier||'nenhum')!==waTierFilter) return false;
-    if(waSearch && !normalizeSearch(c.name).includes(normalizeSearch(waSearch))) return false;
-    return true;
-  }).sort((a,b)=>(a.name||'').localeCompare(b.name||'', 'pt-BR'));
-  let filtered = computeFiltered();
-  const waListHtml = ()=> filtered.length===0? `<div class="empty">${icon('users')}<p>Nenhum cliente encontrado.</p></div>` :
-    `<table>
-      <tbody>${filtered.map(c=>{
-        const tier=CLIENT_TIERS[c.tier];
-        const checked = waSelected.has(c.id);
-        return `<tr>
-          <td style="width:30px;"><input type="checkbox" class="wa-check" data-id="${c.id}" ${checked?'checked':''} style="width:auto;"/></td>
-          <td class="flex gap10"><div class="avatar">${initials(c.name)}</div><div><div class="cell-strong">${escapeHtml(c.name)}</div><div class="muted" style="font-size:11px;">${escapeHtml(c.phone)}</div></div></td>
-          <td>${tier?`<span class="badge ${tier.cls}">${tier.label}</span>`:''}</td>
-        </tr>`;
-      }).join('')}</tbody>
-    </table>`;
-
-  root.innerHTML = `
-    <div class="card" style="margin-bottom:16px;background:var(--surface-2);">
-      <div class="card-body" style="display:flex;gap:12px;align-items:flex-start;">
-        <div style="flex:none;color:var(--accent);margin-top:1px;">${icon('whatsapp')}</div>
-        <div style="font-size:12.5px;color:var(--ink-soft);line-height:1.55;">
-          <strong style="color:var(--ink);">Sobre o envio:</strong> esta página roda dentro do navegador e, por segurança, não pode guardar nem usar diretamente o token da API oficial do WhatsApp Business (Meta) — expor essa credencial numa página compartilhada com a equipe permitiria que qualquer pessoa com o link enviasse mensagens pela conta da clínica. Por isso o envio aqui funciona assim: você escreve a mensagem uma vez, escolhe os destinatários e clica em "Enviar" — depois de confirmar a mensagem e a lista de nomes, é gerado um arquivo <strong>campanha.json</strong> (mensagem já personalizada com o primeiro nome de cada cliente) para você usar no disparo em massa no seu computador.
-        </div>
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="card">
-        <div class="card-head"><h3>Mensagem</h3></div>
-        <div class="card-body" style="display:flex;flex-direction:column;gap:12px;">
-          <div class="field">
-            <label>Texto da mensagem <span class="hint">use {{nome}} para inserir o nome do cliente</span></label>
-            <textarea id="wa-text" style="min-height:110px;">${escapeHtml(waMessage)}</textarea>
-          </div>
-          <div>
-            <label style="font-size:12px;font-weight:600;color:var(--ink-soft);display:block;margin-bottom:6px;">Pré-visualização</label>
-            <div id="wa-preview" style="background:var(--surface-2);border-radius:10px;padding:12px 14px;font-size:13px;color:var(--ink-soft);white-space:pre-wrap;">${escapeHtml(waRender(filtered[0]?.name))}</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><h3>Destinatários</h3><span class="muted" id="wa-count" style="font-size:12px;">${waSelected.size} selecionado(s)</span></div>
-        <div class="card-body" style="display:flex;flex-direction:column;gap:10px;">
-          <div class="filter-bar" style="margin-bottom:0;">
-            <div class="search-input" style="max-width:100%;flex:1;">${icon('search')}<input id="wa-search" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Buscar cliente" value="${escapeHtml(waSearch)}"/></div>
-            <select id="wa-tier-filter" style="min-width:130px;">
-              <option value="all" ${waTierFilter==='all'?'selected':''}>Todas categorias</option>
-              <option value="ouro" ${waTierFilter==='ouro'?'selected':''}>Ouro</option>
-              <option value="prata" ${waTierFilter==='prata'?'selected':''}>Prata</option>
-              <option value="bronze" ${waTierFilter==='bronze'?'selected':''}>Bronze</option>
-              <option value="nenhum" ${waTierFilter==='nenhum'?'selected':''}>Sem categoria</option>
-            </select>
-          </div>
-          <div class="flex gap8">
-            <button class="btn btn-sm" id="wa-select-all">Selecionar tudo</button>
-            <button class="btn btn-sm" id="wa-select-none">Limpar seleção</button>
-            <button class="btn btn-sm btn-primary" id="wa-send-campaign" style="margin-left:auto;">${icon('whatsapp')}Enviar</button>
-          </div>
-          ${noPhoneCount>0?`<div class="muted" style="font-size:11.5px;">${noPhoneCount} cliente(s) sem telefone cadastrado não aparecem aqui.</div>`:''}
-          <div class="table-wrap" id="wa-list" style="max-height:340px;overflow-y:auto;">${waListHtml()}</div>
-        </div>
-      </div>
-    </div>
-  `;
-
-  const textEl = root.querySelector('#wa-text');
-  const previewEl = root.querySelector('#wa-preview');
-  textEl.addEventListener('input', ()=>{
-    waMessage = textEl.value;
-    previewEl.textContent = waRender(filtered[0]?.name);
+  const st=waState[svc], people=(svc==='recovery'?Store.data.clients:Store.data.pilatesStudents)||[];
+  const todayKey=todayISO();
+  const candidates=()=>people.map(p=>({p,h:waHist(svc,p.id)})).filter(x=>{
+      if(st.q && !normalizeSearch(x.p.name||'').includes(normalizeSearch(st.q))) return false;
+      const d=waDays(x.h.date);
+      if(svc==='pilates' && x.p.status==='inativo') return true;
+      if(svc==='recovery' && (Store.data.appointments||[]).some(a=>a.clientId===x.p.id&&a.status==='agendado'&&a.date>=todayKey)) return false;
+      return d!=null && d>=st.days;
+    }).sort((a,b)=>(waDays(a.h.date)??1e9)-(waDays(b.h.date)??1e9));
+  const sample=people.find(p=>p.status!=='inativo')||{id:'',name:'Maria Silva'};
+  const sampleHist=()=>{ const h=waHist(svc,sample.id); return h.date?h:{date:todayKey,service:svc==='recovery'?'Recovery':'Pilates'}; };
+  const boxes=WA_KINDS.map(([k,label,hint])=>{ const key=svc+'_'+k, val=key in waDraft?waDraft[key]:waTemplate(svc,k);
+    return '<div class="card"><div class="card-head"><h3>'+label+'</h3></div><div class="card-body" style="display:flex;flex-direction:column;gap:10px"><div class="muted" style="font-size:12px">'+hint+'</div><textarea data-tpl="'+k+'" style="min-height:120px">'+escapeHtml(val)+'</textarea>'
+      +'<div data-prev="'+k+'" style="background:var(--surface-2);border-radius:10px;padding:10px 12px;font-size:12.5px;color:var(--ink-soft);white-space:pre-wrap">'+escapeHtml(waFill(val,sample,sampleHist()))+'</div>'
+      +'<div class="flex gap8"><button class="btn btn-sm btn-primary" data-save="'+k+'">'+icon('check')+'Salvar</button><button class="btn btn-sm" data-reset="'+k+'">Texto padrão</button></div></div></div>'; }).join('');
+  const fus=waFuPending(svc);
+  root.innerHTML='<div class="muted" style="font-size:12.5px;margin-bottom:10px">Variáveis: {{nome}} · {{nome_completo}} · {{ultima_data}} · {{ultimo_servico}} · {{dias_sem_vir}}. O ícone abre o WhatsApp com o texto pronto; o envio é confirmado por você. Emojis são retirados da mensagem.</div>'
+    +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:16px">'+boxes+'</div>'
+    +'<div class="card" style="margin-bottom:16px"><div class="card-head"><h3>Follow-ups pendentes</h3><span class="muted" style="font-size:12px">'+fus.length+'</span></div><div class="card-body tight">'+(fus.length?waFuTable(fus,false):'<div class="muted" style="padding:20px;text-align:center">Nenhum follow-up pendente.</div>')+'</div></div>'
+    +'<div class="card"><div class="card-head"><h3>Reativação</h3><span class="muted" id="wa-re-count" style="font-size:12px"></span></div><div class="card-body" style="display:flex;flex-direction:column;gap:10px">'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="wa-re-q" type="search" placeholder="Buscar por nome" value="'+escapeHtml(st.q)+'" style="max-width:260px"/><span style="font-size:12.5px">Sem vir há</span><input id="wa-re-days" type="number" min="1" value="'+st.days+'" style="width:80px"/><span style="font-size:12.5px">dias ou mais</span><button class="btn btn-sm" id="wa-re-export" style="margin-left:auto">Exportar campanha.json</button></div>'
+    +'<div class="table-wrap" id="wa-re-list" style="max-height:380px;overflow:auto"></div></div></div>';
+  let list=[];
+  const paint=()=>{
+    list=candidates();
+    root.querySelector('#wa-re-count').textContent=list.length+' contato(s)';
+    const box=root.querySelector('#wa-re-list');
+    box.innerHTML=list.length?'<table><thead><tr><th>Contato</th><th>Última sessão</th><th>Dias</th><th style="text-align:right">WhatsApp</th></tr></thead><tbody>'+list.map((x,i)=>'<tr><td class="cell-strong">'+escapeHtml(x.p.name)+(x.p.status==='inativo'?' <span class="badge muted">Inativo</span>':'')+'<div class="muted" style="font-size:11px;font-weight:400">'+escapeHtml(x.p.phone||'sem telefone')+'</div></td><td>'+escapeHtml(x.h.service||'—')+'<div class="muted" style="font-size:11px">'+(x.h.date?fmtDate(x.h.date):'')+'</div></td><td class="tnum">'+(waDays(x.h.date)??'—')+'</td><td style="text-align:right">'+(waPhone(x.p.phone)?'<button class="btn btn-sm btn-primary" data-re="'+i+'">'+icon('whatsapp')+'</button>':'—')+'</td></tr>').join('')+'</tbody></table>':'<div class="muted" style="padding:20px;text-align:center">Ninguém nesse período.</div>';
+    box.querySelectorAll('[data-re]').forEach(b=>b.addEventListener('click',()=>{ const x=list[+b.dataset.re]; waOpen(svc,'reativacao',x.p,x.h); }));
+  };
+  paint();
+  root.querySelector('#wa-re-q').addEventListener('input',e=>{ st.q=e.target.value; paint(); });
+  root.querySelector('#wa-re-days').addEventListener('change',e=>{ st.days=Math.max(1,Number(e.target.value)||30); paint(); });
+  root.querySelector('#wa-re-export').addEventListener('click',()=>{
+    const data=list.filter(x=>waPhone(x.p.phone)).map(x=>({nome:x.p.name,telefone:x.p.phone,mensagem:waFill(waTemplate(svc,'reativacao'),x.p,x.h)}));
+    if(!data.length){ showToast('Nenhum contato com telefone para exportar.'); return; }
+    if(!confirm('Exportar '+data.length+' mensagem(ns) de reativação?')) return;
+    const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+    const a=document.createElement('a'); a.href=url; a.download='campanha.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000);
   });
-  root.querySelector('#wa-send-campaign').addEventListener('click', ()=>waConfirmAndExport(root));
-  const bindWaChecks = ()=> root.querySelectorAll('.wa-check').forEach(cb=>cb.addEventListener('change', ()=>{
-    if(cb.checked) waSelected.add(cb.dataset.id); else waSelected.delete(cb.dataset.id);
-    root.querySelector('#wa-count').textContent = waSelected.size+' selecionado(s)';
-  }));
-  /* Busca: atualiza só a lista (o campo nunca é recriado -> sem perda de foco/teclado no mobile) */
-  root.querySelector('#wa-search').addEventListener('input', e=>{
-    waSearch=e.target.value;
-    clearTimeout(window.__waSearchDebounce);
-    window.__waSearchDebounce=setTimeout(()=>{
-      filtered = computeFiltered();
-      root.querySelector('#wa-list').innerHTML = waListHtml();
-      previewEl.textContent = waRender(filtered[0]?.name);
-      bindWaChecks();
-    }, 120);
-  });
-  root.querySelector('#wa-tier-filter').addEventListener('change', e=>{ waTierFilter=e.target.value; renderWhatsapp(root,actions); });
-  root.querySelector('#wa-select-all').addEventListener('click', ()=>{ filtered.forEach(c=>waSelected.add(c.id)); renderWhatsapp(root,actions); });
-  root.querySelector('#wa-select-none').addEventListener('click', ()=>{ filtered.forEach(c=>waSelected.delete(c.id)); renderWhatsapp(root,actions); });
-  bindWaChecks();
+  root.querySelectorAll('[data-tpl]').forEach(t=>t.addEventListener('input',()=>{ waDraft[svc+'_'+t.dataset.tpl]=t.value; root.querySelector('[data-prev="'+t.dataset.tpl+'"]').textContent=waFill(t.value,sample,sampleHist()); }));
+  root.querySelectorAll('[data-save]').forEach(b=>b.addEventListener('click',async()=>{ const k=b.dataset.save, text=root.querySelector('[data-tpl="'+k+'"]').value.trim();
+    if(!text){ showToast('Escreva a mensagem.'); return; }
+    try{ await Store.upsert('settings','wa_'+svc+'_'+k,{kind:'waTemplate',text}); delete waDraft[svc+'_'+k]; showToast('Template salvo.'); }catch(e){ showToast('Não foi possível salvar o template.'); } }));
+  root.querySelectorAll('[data-reset]').forEach(b=>b.addEventListener('click',()=>{ const k=b.dataset.reset, t=root.querySelector('[data-tpl="'+k+'"]'); t.value=WA_DEFAULTS[svc][k]; t.dispatchEvent(new Event('input')); }));
+  waFuBind(root,()=>renderView());
 }
-
+function renderWhatsapp(root,actions){ renderWaPage('recovery',root,actions); }
 
 
 /* ---------- ASSESSMENTS (AVALIAÇÕES) ---------- */
@@ -6584,7 +6677,7 @@ updateValuesToggleBtn();
 /* ---------- ACCESS PIN ---------- */
 let serviceCasingMigrationDone = false;
 async function ensureServicesUppercase(){
-  if(serviceCasingMigrationDone) return;
+  if(serviceCasingMigrationDone || isColab()) return;
   const {services} = Store.data;
   if(!services || !services.length) return;
   const needsFix = services.filter(s=> (s.name && s.name!==s.name.toUpperCase()) || (s.category && s.category!==s.category.toUpperCase()));
@@ -6618,9 +6711,9 @@ function showAbsenceAlertPopupOnce(){
   // com a lista de ausentes vazia (ou incompleta) para o resto da sessão.
   if(Store.mode==='firebase' && !(Store.loadedColls.has('clients') && Store.loadedColls.has('appointments') && Store.loadedColls.has('settings'))) return;
   var s = getAbsenceSettings();
-  var rows = s.enabled ? getAbsentClients(s.days, s.topN) : [];
+  var rows = s.enabled && !isColab() ? getAbsentClients(s.days, s.topN) : [];
   var birthdays = getBirthdayClientsToday();
-  if(!rows.length && !birthdays.length) return;
+  var followups = waFuPending().filter(function(f){ return f.dueDate<=todayISO() && (!isColab() || f.service===colabUnit()); });
   __absenceAlertShown = true;
   var rowsHtml = rows.map(function(x){
     var daysAbsent = x.last ? Math.floor((new Date() - new Date(x.last+'T00:00:00'))/86400000) : '—';
@@ -6636,8 +6729,12 @@ function showAbsenceAlertPopupOnce(){
         '</div>'
       ) : '<div class="muted" style="font-size:12.5px;">Não existem clientes aniversariantes na data de hoje.</div>') +
     '</div>';
+  var followHtml = '<div style="padding:14px 20px;border-bottom:1px solid var(--border);">' +
+      '<div style="font-weight:700;color:var(--accent-strong);font-size:14px;margin-bottom:8px;">💬 Follow-up de clientes (acompanhamento)</div>' +
+      (followups.length ? waFuTable(followups,true) : '<div class="muted" style="font-size:12.5px;">Nenhum follow-up para hoje.</div>') +
+    '</div>';
   var headerTitle = rows.length ? ('Clientes ausentes há mais de '+s.days+' dias') : 'Alertas do dia';
-  var headerSubtitle = rows.length ? ('Top '+rows.length+' de maior frequência na clínica') : (birthdays.length ? 'Confira os aniversariantes de hoje' : '');
+  var headerSubtitle = rows.length ? ('Top '+rows.length+' de maior frequência na clínica') : (followups.length ? followups.length+' follow-up(s) para acompanhar' : birthdays.length ? 'Confira os aniversariantes de hoje' : 'Nenhuma pendência no momento');
   var overlay = document.createElement('div');
   overlay.id = 'absenceAlertOverlay';
   overlay.style.cssText = 'position:fixed;inset:0;background:rgba(24,21,18,.55);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px;';
@@ -6648,14 +6745,16 @@ function showAbsenceAlertPopupOnce(){
       (headerSubtitle ? ('<div style="font-size:13px;color:var(--accent-strong);">'+headerSubtitle+'</div>') : '') + '</div>' +
       '<button id="absenceAlertClose" class="btn btn-ghost icon-btn" style="margin-left:auto;color:var(--accent-strong);">'+icon('close')+'</button>' +
     '</div>' +
-    birthdayHtml +
+    (colabUnit()==='pilates' ? '' : birthdayHtml) +
+    followHtml +
     (rows.length ? (
     '<div class="card-body tight" style="padding:12px 20px 20px;">' +
-      '<div class="table-wrap"><table><thead><tr><th>Cliente</th><th style="text-align:center;">Dias ausente</th><th>Última sessão</th><th>Último serviço</th><th style="text-align:right;">Valor última sessão</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>' +
+      '<div class="table-wrap ab-table"><table><thead><tr><th>Cliente</th><th style="text-align:center;">Dias ausente</th><th>Última sessão</th><th>Último serviço</th><th style="text-align:right;">Valor última sessão</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>' +
     '</div>'
     ) : '') +
   '</div>';
   document.body.appendChild(overlay);
+  waFuBind(overlay, function(b){ var tr=b.closest('tr'); if(tr) tr.remove(); });
   overlay.querySelector('#absenceAlertClose').addEventListener('click', function(){ overlay.remove(); });
   overlay.addEventListener('click', function(e){ if(e.target===overlay) overlay.remove(); });
 }
@@ -6675,7 +6774,7 @@ function openClientSessionsHistory(clientId){
       (sessions.length ? ('<div class="table-wrap"><table><thead><tr><th>Data</th><th>Serviço</th><th style="text-align:right;">Valor cobrado</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>') : ('<div class="empty">'+icon('search')+'<p>Nenhuma sessão concluída registrada para este cliente.</p></div>')) +
     '</div>' +
     '<div class="modal-foot"><button class="btn" data-close-modal>Fechar</button></div>',
-    null, {wide:true}
+    root=>{ if(isColab()) root.querySelectorAll('tr').forEach(tr=>tr.children[2]&&tr.children[2].remove()); }, {wide:true}
   );
 }
 
@@ -6696,18 +6795,19 @@ function openClientScheduledSessions(clientId){
       (future.length ? ('<div class="table-wrap"><table><thead><tr><th>Data / hora</th><th>Serviço</th><th style="text-align:right;">Valor previsto</th><th>Situação</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>') : ('<div class="empty">'+icon('search')+'<p>Nenhuma sessão futura agendada para este cliente.</p></div>')) +
     '</div>' +
     '<div class="modal-foot"><button class="btn" data-close-modal>Fechar</button></div>',
-    null, {wide:true}
+    root=>{ if(isColab()) root.querySelectorAll('tr').forEach(tr=>tr.children[2]&&tr.children[2].remove()); }, {wide:true}
   );
 }
 
 function bootApp(){
+  applyRoleOnBoot();
   renderNav();
   Store.onChange(()=>{ renderView(); ensureServicesUppercase(); showAbsenceAlertPopupOnce(); });
   Store.init();
   renderView();
   ensureServicesUppercase();
   showAbsenceAlertPopupOnce(); // os dados podem ja ter chegado antes do onChange ser registrado
-  GCal.init();
+  if(!isColab()) GCal.init();
   setInterval(()=>{ if(GCal.isConnected() && GCal.hasValidToken()) GCal.pullSync(); }, GCAL_PULL_INTERVAL_MS);
 }
 
@@ -6722,7 +6822,7 @@ const Pilates = {
   ensure(){
     if(this.on || Store.mode!=='firebase' || !Store.db) return;
     this.on=true;
-    PIL_COLLS.forEach(coll=>{
+    PIL_COLLS.filter(collAllowed).forEach(coll=>{
       Store._unsubs.push(Store.db.collection(coll).onSnapshot(snap=>{
         try{ if(!snap.metadata.fromCache) ReadStats.add(snap.docChanges().length); }catch(e){}
         Store.data[coll]=snap.docs.map(d=>({id:d.id,...d.data()}));
@@ -6806,7 +6906,7 @@ renderNav=function(){
   if(!sw){ sw=document.createElement('div'); sw.id='unit-switch'; sw.className='unit-switch'; nav.parentNode.insertBefore(sw, nav); }
   sw.innerHTML=Object.keys(UNIT_VIEWS).map(u=>'<button data-unit="'+u+'" class="'+(u===unit?'active':'')+'">'+UNIT_LABEL[u]+'</button>').join('');
   sw.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{ currentView=UNIT_VIEWS[b.dataset.unit][0]; renderNav(); renderView(); }));
-  const items=UNIT_VIEWS[unit].map(id=>VIEWS.find(v=>v.id===id)).filter(v=>v && (!v.adminOnly||isAdmin)); { const ov=UNIT_VIEWS[unit][0]; items.sort((a,b)=>a.id===ov?-1:b.id===ov?1:(a.label||'').localeCompare(b.label||'','pt-BR')); }
+  const items=UNIT_VIEWS[unit].map(id=>VIEWS.find(v=>v.id===id)).filter(v=>v && (v.id==='users' ? canManageUsers() : (!v.adminOnly||isAdmin)) && (!isColab() || COLAB_VIEWS[colabUnit()].includes(v.id))); { const ov=UNIT_VIEWS[unit][0]; items.sort((a,b)=>a.id===ov?-1:b.id===ov?1:(a.label||'').localeCompare(b.label||'','pt-BR')); }
   nav.innerHTML=items.map(v=>'<button class="navlink '+(v.id===currentView?'active':'')+'" data-view="'+v.id+'">'+icon(v.icon)+'<span>'+v.label+'</span></button>').join('');
   nav.querySelectorAll('.navlink').forEach(btn=>btn.addEventListener('click',()=>{ currentView=btn.dataset.view; renderNav(); renderView(); document.getElementById('sidebar').classList.remove('open'); }));
 };
@@ -7198,6 +7298,7 @@ function pilStudents(root,actions){
   actions.innerHTML='<button class="btn" id="pil-st-rep">'+icon('file')+'<span>Relatórios / imprimir</span></button> <button class="btn btn-primary" id="pil-new-student">'+icon('plus')+'<span>Novo aluno</span></button>';
   actions.querySelector('#pil-new-student').addEventListener('click',()=>pilStudentForm());
   actions.querySelector('#pil-st-rep').addEventListener('click',()=>{ const f=pilStudents.status; pilRep.tab=f==='inativo'?'inativos':f==='pend'?'pend':'ativos'; pilRepSort.key=pilRep.tab==='pend'?'total':'name'; pilRepSort.dir=pilRep.tab==='pend'?'desc':'asc'; pilGo('pil_reports'); });
+  if(isColab()) actions.querySelector('#pil-st-rep').style.display='none';
   pilStudents.q=pilStudents.q||''; pilStudents.status=pilStudents.status||'all';
   const d=pilD(); const CR=pilCreditsAll();
   const cols=[
@@ -7210,7 +7311,8 @@ function pilStudents(root,actions){
     {key:'link',label:'Vínculo',val:s=>s.clientId?1:0,html:s=>s.clientId?'<span class="badge good">Também Recovery</span>':'<span class="badge muted">Só Pilates</span>'},
     {key:'created',label:'Cadastro',val:s=>(s.createdAt||'').slice(0,10),html:s=>escapeHtml(s.createdAt?fmtDate(s.createdAt.slice(0,10)):'—')},
     {key:'status',label:'Status',val:s=>s.status==='inativo'?0:1,html:s=>pilStatusBadge(s.status!=='inativo','Ativo','Inativo')},
-    {html:s=>'<div class="row-actions"><button class="btn btn-sm btn-ghost" data-rec="'+s.id+'">Ficha</button>'+(s.clientId?'':'<button class="btn btn-sm btn-ghost" data-mkcl="'+s.id+'" title="Criar este aluno como cliente do Recovery">+ Recovery</button>')+'<button class="btn btn-ghost icon-btn" data-edit="'+s.id+'" title="Editar">'+icon('edit')+'</button></div>'}];
+    {html:s=>'<div class="row-actions"><button class="btn btn-ghost icon-btn" data-wel="'+s.id+'" title="Enviar boas-vindas">'+icon('whatsapp')+'</button><button class="btn btn-sm btn-ghost" data-rec="'+s.id+'">Ficha</button>'+(s.clientId?'':'<button class="btn btn-sm btn-ghost" data-mkcl="'+s.id+'" title="Criar este aluno como cliente do Recovery">+ Recovery</button>')+'<button class="btn btn-ghost icon-btn" data-edit="'+s.id+'" title="Editar">'+icon('edit')+'</button></div>'}];
+  if(isColab()) for(let i=cols.length-1;i>=0;i--) if(['plan','price','pend','link'].includes(cols[i].key)) cols.splice(i,1);
   root.innerHTML=pilPeriodHTML(pilStPer,'data de cadastro')
     +'<div class="card" style="margin-bottom:14px"><div class="card-body tight" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><input id="pst-q" type="search" placeholder="Buscar aluno por nome ou telefone" value="'+escapeHtml(pilStudents.q)+'" style="max-width:300px"/>'+pilChips([['all','Todos'],['ativo','Ativos'],['inativo','Inativos'],['pend','Com pendência'],['credito','Com crédito de reposição'],['semturma','Sem turma']],pilStudents.status,'sf')+'<span class="muted" id="pst-count" style="font-size:12px"></span></div></div>'
     +'<div class="card"><div class="card-body tight" id="pst-table"></div></div>';
@@ -7222,6 +7324,8 @@ function pilStudents(root,actions){
     root.querySelector('#pst-count').textContent=list.length+' aluno(s)';
     root.querySelector('#pst-table').innerHTML=list.length?pilTable(cols,list,pilStSort):pilEmpty('Nenhum aluno encontrado. Use "Novo aluno" — dá para importar de um cliente do Recovery.');
     bindSortHeaders(root.querySelector('#pst-table'),pilStSort,paint);
+    if(isColab()){ root.querySelectorAll('#pst-table [data-edit],#pst-table [data-mkcl]').forEach(b=>b.remove()); root.querySelectorAll('[data-sf="pend"]').forEach(b=>b.remove()); }
+    root.querySelectorAll('#pst-table [data-wel]').forEach(b=>b.addEventListener('click',()=>waOpen('pilates','boasvindas',pilStudent(b.dataset.wel))));
     root.querySelectorAll('#pst-table [data-mkcl]').forEach(b=>b.addEventListener('click',()=>pilCreateRecoveryClient(b.dataset.mkcl)));
     root.querySelectorAll('#pst-table [data-rec]').forEach(b=>b.addEventListener('click',()=>pilOpenRecord(b.dataset.rec)));
     root.querySelectorAll('#pst-table [data-edit]').forEach(b=>b.addEventListener('click',()=>pilStudentForm(pilStudent(b.dataset.edit))));
@@ -7251,6 +7355,8 @@ function pilStudentForm(st){
     + '<div id="ps-results" style="display:none;border:1px solid var(--border);border-radius:10px;max-height:190px;overflow:auto;background:var(--surface)"></div></div>'
     + '<div class="field"><label>Nome</label><input id="ps-name" value="'+escapeHtml(st.name||'')+'"/></div>'
     + '<div class="field-row"><div class="field"><label>Telefone</label><input id="ps-phone" inputmode="tel" value="'+escapeHtml(st.phone||'')+'"/></div><div class="field"><label>Nascimento</label><input id="ps-birth" type="date" value="'+escapeHtml(st.birth||'')+'"/></div></div>'
+    + waWelcomeFields('ps',!st.id)
+    + sportFields('ps',st)
     + '<div class="field-row"><div class="field"><label>Plano</label><select id="ps-plan"><option value="">—</option>'+plans.map(p=>'<option value="'+p.id+'" '+(p.id===st.planId?'selected':'')+'>'+escapeHtml(p.name)+' · '+fmtMoney(p.price)+'</option>').join('')+'</select></div><div class="field"><label>Valor combinado <span class="hint">(vazio = valor do plano)</span></label><input id="ps-price" inputmode="decimal" value="'+escapeHtml(st.customPrice||'')+'"/></div></div>'
     + '<div class="field-row"><div class="field"><label>Dia de vencimento</label><input id="ps-due" type="number" min="1" max="28" value="'+escapeHtml(st.dueDay||'10')+'"/></div><div class="field"><label>Status</label><select id="ps-status"><option value="ativo" '+(st.status!=='inativo'?'selected':'')+'>Ativo</option><option value="inativo" '+(st.status==='inativo'?'selected':'')+'>Inativo</option></select></div></div>'
     + '<div class="field"><label>Aulas na semana <span class="hint" id="ps-quota"></span></label>'
@@ -7258,6 +7364,10 @@ function pilStudentForm(st){
     + '<p class="err" id="ps-err"></p></div><div class="modal-foot"><button class="btn" data-close-modal>Cancelar</button><button class="btn btn-primary" id="ps-save">Salvar</button></div>',
     function(m){
       const $=q=>m.querySelector(q);
+      if(isColab()){
+        $('#ps-search').closest('.field').style.display='none';
+        ['#ps-plan','#ps-price','#ps-due','#ps-status'].forEach(q=>$(q).closest('.field').style.display='none');
+      }
       /* --- vínculo com cliente do Recovery (busca) --- */
       function paintLink(){
         const chip=$('#ps-link-chip'), inp=$('#ps-search');
@@ -7285,10 +7395,11 @@ function pilStudentForm(st){
           :'<div class="muted" style="padding:12px;font-size:12.5px">Nenhum cliente encontrado. Tente nome e sobrenome, ou preencha os dados abaixo para cadastrar um aluno novo.</div>');
         res.querySelectorAll('[data-pick]').forEach(b=>b.addEventListener('click',()=>{
           const c=d.clients.find(x=>x.id===b.dataset.pick); if(!c) return;
-          linked=c.id; $('#ps-name').value=c.name||''; $('#ps-phone').value=c.phone||''; $('#ps-birth').value=c.birthDate||c.birth||'';
+          linked=c.id; $('#ps-name').value=c.name||''; $('#ps-phone').value=c.phone||''; $('#ps-birth').value=c.birthDate||c.birth||''; if(c.sportMain) $('#ps-sport1').value=c.sportMain; if(c.sportSecondary) $('#ps-sport2').value=c.sportSecondary;
           res.style.display='none'; $('#ps-search').value=''; paintLink();
         }));
       }
+      waWelcomeBind(m,'ps','pilates','#ps-name','#ps-phone');
       $('#ps-search').addEventListener('input',runSearch);
       paintLink();
       /* --- turmas: escolhe o dia, depois o horário --- */
@@ -7313,18 +7424,22 @@ function pilStudentForm(st){
       $('#ps-save').addEventListener('click', async ()=>{
         const name=$('#ps-name').value.trim();
         if(!name){ $('#ps-err').textContent='Informe o nome.'; return; }
-        if($('#ps-status').value!=='inativo' && !$('#ps-plan').value && !$('#ps-price').value.trim()){ $('#ps-err').textContent='Escolha um plano (ou informe o valor combinado) para o aluno entrar na previsão e nas mensalidades.'; return; }
-        const obj={ name, phone:$('#ps-phone').value.trim(), birth:$('#ps-birth').value, planId:$('#ps-plan').value, customPrice:$('#ps-price').value.trim(), dueDay:$('#ps-due').value, status:$('#ps-status').value, classIds:[...sel], clientId:linked };
+        if(!isColab() && $('#ps-status').value!=='inativo' && !$('#ps-plan').value && !$('#ps-price').value.trim()){ $('#ps-err').textContent='Escolha um plano (ou informe o valor combinado) para o aluno entrar na previsão e nas mensalidades.'; return; }
+        const obj={ name, phone:$('#ps-phone').value.trim(), birth:$('#ps-birth').value, planId:$('#ps-plan').value, customPrice:$('#ps-price').value.trim(), dueDay:$('#ps-due').value, status:$('#ps-status').value, classIds:[...sel], clientId:linked, sportMain:$('#ps-sport1').value, sportSecondary:$('#ps-sport2').value };
+        if(obj.sportMain && obj.sportMain===obj.sportSecondary){ $('#ps-err').textContent='A modalidade secundária deve ser diferente da principal.'; return; }
+        const welcome=waWelcomePrepare(m,'ps','pilates',name,obj.phone);
         try{
           let id=st.id;
           if(id) await Store.update('pilatesStudents',id,obj); else id=await Store.add('pilatesStudents',obj);
+          if(isColab()){ closeModal(); showToast('Aluno cadastrado. A equipe define o plano.'); if(welcome) welcome.go(); return; }
           const gen=await pilEnsurePayment({...obj,id},monthKey(todayISO()));
           const curPay=pilD().pilatesPayments.find(p=>p.studentId===id&&p.month===monthKey(todayISO()));
           if(curPay) await Store.update('pilatesPayments',curPay.id,{classIds:obj.classIds.slice(),planId:obj.planId||''});
           closeModal();
           showToast(gen?'Aluno salvo e mensalidade do mês gerada.':(obj.status!=='inativo'&&!obj.planId&&!obj.customPrice?'Aluno salvo, mas sem plano/valor: não entra na previsão.':'Aluno salvo.'));
         }
-        catch(e){ $('#ps-err').textContent='Não foi possível salvar: '+(e.code||e.message); }
+        catch(e){ if(welcome) welcome.cancel(); $('#ps-err').textContent='Não foi possível salvar: '+(e.code||e.message); return; }
+        if(welcome) welcome.go();
       });
     });
 }
@@ -7415,7 +7530,7 @@ const pilMg={month:''}, pilMgSort={key:'m',dir:'desc'};
 function pilMonthRoster(mk){
   const d=pilD(), cm=currentMonthKey(), by={}; let estimated=false, hasData=true;
   const add=(cid,st)=>{ (by[cid]=by[cid]||[]).push(st); };
-  if(mk>=cm){ pilActiveStudents().forEach(s=>(s.classIds||[]).forEach(cid=>add(cid,{id:s.id,name:s.name}))); }
+  if(mk>=cm || isColab()){ if(isColab()&&mk<cm) estimated=true; pilActiveStudents().forEach(s=>(s.classIds||[]).forEach(cid=>add(cid,{id:s.id,name:s.name}))); }
   else {
     const pays=d.pilatesPayments.filter(p=>p.month===mk);
     hasData=pays.length>0;
@@ -8140,7 +8255,7 @@ const pilClassLbl=c=>c?PIL_DAYS[pilNum(c.weekday)].slice(0,3)+' '+(c.time||'')+'
 const pilFindLesson=(cid,date)=>pilD().pilatesLessons.find(l=>l.classId===cid&&l.date===date);
 function pilRoster(cid,date,lesson){
   const d=pilD(), cm=currentMonthKey(), mk=monthKey(date), map={};
-  if(mk>=cm){ pilActiveStudents().filter(s=>(s.classIds||[]).includes(cid)).forEach(s=>map[s.id]={id:s.id,name:s.name}); }
+  if(mk>=cm || isColab()){ pilActiveStudents().filter(s=>(s.classIds||[]).includes(cid)).forEach(s=>map[s.id]={id:s.id,name:s.name}); }
   else { (pilMonthRoster(mk).by[cid]||[]).forEach(x=>map[x.id]={id:x.id,name:x.name}); }
   Object.keys((lesson&&lesson.att)||{}).forEach(sid=>{ if(!map[sid]) map[sid]={id:sid,name:lesson.att[sid].n||(pilStudent(sid)||{}).name||''}; });
   d.pilatesMakeups.filter(m=>m.makeDate===date&&m.makeClassId===cid&&m.status!=='cancelada').forEach(m=>{ const o=map[m.studentId]||(map[m.studentId]={id:m.studentId,name:m.studentName||(pilStudent(m.studentId)||{}).name||''}); o.mk=m.id; });
@@ -8203,7 +8318,7 @@ function pilLessonForm(cid,date,lesson){
   const row=r=>{ const a=att[r.id]||{}; const cur=a.s==='reposicao'?'presenca':(a.s||''); const e=evo[r.id]||{}; const attn=pilAttentionHtml(pilAttention(r.id));
     return `<div style="border:1px solid var(--border);border-radius:10px;padding:10px;background:var(--surface)" data-row="${r.id}"><div style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><div style="font-weight:700;color:var(--ink)">${escapeHtml(r.name)} ${r.mk?'<span class="badge warn">Reposição</span>':''}</div>
       <select data-st="${r.id}" style="width:auto;min-width:190px">${opts.map(o=>`<option value="${o[0]}" ${cur===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div>
-      <details style="margin-top:8px"><summary class="muted" style="cursor:pointer;font-size:12.5px">Evolução do aluno nesta aula${pe2Filled(e)?' ✓':''}</summary><div class="pe2" style="margin-top:8px">${attn}${pe2LessonBlock(r.id,e)}</div></details></div>`; };
+      <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><span class="muted" style="font-size:12.5px">Follow-up (opcional)</span><input type="date" data-fu="${r.id}" value="${escapeHtml(waFuGet('pilates',cid+'_'+date+'_'+r.id)?.dueDate||'')}" style="width:auto"/></div><details style="margin-top:8px"><summary class="muted" style="cursor:pointer;font-size:12.5px">Evolução do aluno nesta aula${pe2Filled(e)?' ✓':''}</summary><div class="pe2" style="margin-top:8px">${attn}${pe2LessonBlock(r.id,e)}</div></details></div>`; };
   const visHtml=()=>vis.map((v,i)=>`<div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:center;margin-bottom:6px"><input data-vi="${i}.n" placeholder="Nome do visitante" value="${escapeHtml(v.n||'')}"/><input data-vi="${i}.t" placeholder="Telefone" value="${escapeHtml(v.t||'')}"/><button type="button" class="btn btn-ghost icon-btn" data-vrm="${i}">${icon('close')}</button><input data-vi="${i}.o" placeholder="Observação (como conheceu, interesse…)" value="${escapeHtml(v.o||'')}" style="grid-column:1/-1"/></div>`).join('')||'<div class="muted" style="font-size:12.5px">Nenhum visitante.</div>';
   openModal(`<div class="modal-head"><h3>${escapeHtml(pilClassLbl(c))} · ${fmtDate(date)}</h3><button class="btn btn-ghost icon-btn" data-close-modal>${icon('close')}</button></div><div class="modal-body">
     ${pfSec('Cabeçalho da aula',pfRow(pfText(L,'instructor','Professora / instrutora'),pfText(L,'crefito','CREFITO'))+pfSel(L,'rating','Como foi a aula (1 a 5)',[['1','1 · difícil'],['2','2'],['3','3 · regular'],['4','4'],['5','5 · ótima']]),true)}
@@ -8239,6 +8354,11 @@ function pilLessonForm(cid,date,lesson){
           if(ex) await Store.update('pilatesEvolutions',ex.id,rec); else await Store.add('pilatesEvolutions',rec);
         }
         for(const r of roster){ if(r.mk&&newAtt[r.id]&&newAtt[r.id].s==='reposicao'){ const mk=d.pilatesMakeups.find(x=>x.id===r.mk); if(mk&&mk.status!=='realizada') await Store.update('pilatesMakeups',mk.id,{status:'realizada',doneDate:date}); } }
+        for(const r of roster){
+          const inp=q('[data-fu="'+r.id+'"]'), ref=cid+'_'+date+'_'+r.id; if(!inp||(!inp.value&&!waFuGet('pilates',ref))) continue;
+          const s=d.pilatesStudents.find(x=>x.id===r.id)||{};
+          await waFuSave('pilates',ref,{personId:r.id,name:s.name||r.name,phone:s.phone||'',lastService:c.name||'Pilates',lastDate:date},inp.value);
+        }
         closeModal(); showToast(status==='concluida'?'Aula registrada.':'Rascunho salvo.');
       }catch(e){ q('#ls-err').textContent='Não foi possível salvar: '+(e.code||e.message); }
     };
@@ -8394,7 +8514,7 @@ async function pilCreateRecoveryClient(sid){
   if(same){ if(confirm('Já existe o cliente "'+same.name+'" no Recovery. Vincular este aluno a ele (sem criar um novo)?')){ await Store.update('pilatesStudents',sid,{clientId:same.id}); showToast('Aluno vinculado ao cliente existente do Recovery.'); } return; }
   if(!confirm('Criar "'+s.name+'" como cliente do Recovery? Os dados (nome, telefone, nascimento) serão copiados e as duas fichas ficam vinculadas.')) return;
   try{
-    const id=await Store.add('clients',{name:(s.name||'').toUpperCase(),cpf:'',birthDate:s.birth||'',phone:s.phone||'',email:'',status:'ativo',tier:null,notes:'Criado a partir do cadastro de aluno do Pilates.'});
+    const id=await Store.add('clients',{name:(s.name||'').toUpperCase(),cpf:'',birthDate:s.birth||'',phone:s.phone||'',email:'',status:'ativo',tier:null,notes:'Criado a partir do cadastro de aluno do Pilates.',sportMain:s.sportMain||'',sportSecondary:s.sportSecondary||''});
     await Store.update('pilatesStudents',sid,{clientId:id});
     showToast('Cliente criado no Recovery e vinculado. Complete CPF e e-mail em Recovery › Clientes.');
   }catch(e){ showToast('Não foi possível criar o cliente: '+(e.code||e.message)); }
@@ -9097,7 +9217,7 @@ if(!firebaseAuth){
   });
   firebaseAuth.onAuthStateChanged(async user=>{
     if(user){
-      try{ Store.init(); }catch(e){ console.warn('init antecipado falhou', e); } // dados do Firestore carregam em paralelo com a leitura do perfil
+      try{ if(localStorage.getItem('rh_full_'+user.uid)==='1') Store.init(); }catch(e){ console.warn('init antecipado falhou', e); } // dados do Firestore carregam em paralelo com a leitura do perfil
       const ok = await loadTeamUserProfile(user);
       if(ok){ gate.hidden=true; if(currentTeamUser && currentTeamUser.mustChangePassword){ await showForcePasswordChange(); } renderCurrentUserBox(); bootApp(); }
       else {
@@ -9113,21 +9233,94 @@ if(!firebaseAuth){
   });
 }
 
+/* WhatsApp no menu das duas áreas */
+VIEWS.push({id:'pil_whatsapp', label:'WhatsApp', icon:'whatsapp', group:'Pilates'});
+VIEW_META.pil_whatsapp={title:'WhatsApp', sub:'Pilates · boas-vindas, reativação e acompanhamento'};
+VIEW_META.whatsapp.sub='Boas-vindas, reativação e acompanhamento';
+UNIT_VIEWS.pilates.push('pil_whatsapp');
+if(!UNIT_VIEWS.recovery.includes('whatsapp')) UNIT_VIEWS.recovery.push('whatsapp');
+PIL_RENDER.pil_whatsapp=function(root,actions){ renderWaPage('pilates',root,actions); };
+
+/* popup de abertura: computador e celular */
+(function(){ const o='#absenceAlertOverlay', st=document.createElement('style'); st.textContent=
+ o+'>div{max-width:840px!important;overscroll-behavior:contain;max-height:88vh!important;max-height:88dvh!important}'
++o+'>div>div:first-child{position:sticky;top:0;z-index:2}'
++'@media (max-width:600px){'
++o+'{padding:10px!important}'
++o+'>div>div:first-child{padding:12px 14px!important}'
++o+'>div>div:first-child>div>div:first-child{font-size:15px!important;line-height:1.3}'
++o+'>div>div:not(:first-child){padding-left:14px!important;padding-right:14px!important}'
++o+' .table-wrap{overflow-x:visible}'
++o+' thead{display:none}'
++o+' table,'+o+' tbody{display:block;width:100%;min-width:0}'
++o+' tr{display:grid;gap:3px 10px;padding:10px 0;border-bottom:1px solid var(--border)}'
++o+' tr:last-child{border-bottom:none}'
++o+' td{display:block;padding:0!important;border:none!important;text-align:left!important;min-width:0;overflow-wrap:anywhere;font-size:13px}'
++o+' .fu-table tr{grid-template-columns:auto minmax(0,1fr) auto;align-items:center}'
++o+' .fu-table td:first-child{grid-area:1/1/2/3}'
++o+' .fu-table td:nth-child(2){grid-area:2/1}'
++o+' .fu-table td:nth-child(4){grid-area:2/2}'
++o+' .fu-table td:nth-child(3){grid-area:3/1/4/3}'
++o+' .fu-table td:last-child{grid-area:1/3/4/4}'
++o+' .fu-table .row-actions{flex-wrap:nowrap;gap:6px}'
++o+' .fu-table .btn{min-width:42px;min-height:40px;justify-content:center}'
++o+' .ab-table tr{grid-template-columns:1fr 1fr}'
++o+' .ab-table td:first-child,'+o+' .ab-table td:nth-child(4){grid-column:1/-1}'
++o+' .ab-table td:nth-child(2)::before{content:"Dias ausente: ";color:var(--muted)}'
++o+' .ab-table td:nth-child(3)::before{content:"Última: ";color:var(--muted)}'
++o+' .ab-table td:nth-child(5)::before{content:"Valor: ";color:var(--muted)}'
++'}'; document.head.appendChild(st); })();
+
+/* ---------- PERFIS DE ACESSO ---------- */
+const ROLE_LABEL={admin:'Administrador',staff:'Equipe',colab_recovery:'Colaborador Recovery',colab_pilates:'Colaborador Pilates'};
+const COLAB_VIEWS={recovery:['agenda','assessments','clients'],pilates:['pil_lessons','pil_students','pil_grid','pil_month','pil_makeups','pil_evals','pil_records']};
+const COLAB_COLLS={
+  recovery:['clients','services','appointments','assessments','settings'],
+  pilates:['settings','pilatesStudents','pilatesClasses','pilatesTeachers','pilatesEvaluations','pilatesEvolutions','pilatesLessons','pilatesMakeups']
+};
+function colabUnit(){ const r=currentTeamUser&&currentTeamUser.role; return r==='colab_recovery'?'recovery':r==='colab_pilates'?'pilates':null; }
+function isColab(){ return !!colabUnit(); }
+function canManageUsers(){ const u=currentTeamUser; return !!u && (u.role==='admin' || (u.role==='staff' && u.manageUsers===true)); }
+function collAllowed(c){ const u=colabUnit(); return !u || COLAB_COLLS[u].includes(c); }
+(function(){
+  const st=document.createElement('style');
+  st.textContent='body.role-colab [data-del],body.role-colab #pe-del,body.role-colab #ps-del,body.role-colab #ls-del,body.role-colab #mk-del,body.role-colab #btn-export-agenda,body.role-colab #btn-gcal,body.role-colab #btn-gcal-sync,body.role-colab [data-nfse],body.role-colab #values-visibility-toggle,body.role-colab #unit-switch{display:none!important}';
+  document.head.appendChild(st);
+  const _remove=Store.remove;
+  Store.remove=async function(coll,id){ if(isColab()){ showToast('Seu perfil não permite excluir.'); throw new Error('colab-sem-exclusao'); } return _remove.call(Store,coll,id); };
+  const _rv=renderView;
+  renderView=function(){
+    if(isColab()){ const allowed=COLAB_VIEWS[colabUnit()]; if(!allowed.includes(currentView)){ currentView=allowed[0]; renderNav(); } }
+    if(currentView==='users' && !canManageUsers()){ currentView='dashboard'; renderNav(); }
+    _rv();
+    if(isColab() && currentView==='pil_month'){ const th=[...document.querySelectorAll('#view-root th')].find(t=>t.textContent.indexOf('Cobrado')===0); const card=(th&&th.closest('.card'))||[...document.querySelectorAll('#view-root .card')].find(c=>c.textContent.indexOf('Histórico de meses')===0); if(card) card.remove(); }
+  };
+})();
+/* Sessões concluídas por colaborador: o pagamento e a receita são lançados quando alguém da equipe abre o app. */
+const revenueBusy=new Set();
+async function reconcileColabRevenue(){
+  if(!currentTeamUser || isColab() || Store.mode!=='firebase') return;
+  if(!(Store.loadedColls.has('appointments') && Store.loadedColls.has('transactions'))) return;
+  const list=(Store.data.appointments||[]).filter(a=>a.revenuePending===true && a.status==='concluido' && !revenueBusy.has(a.id));
+  for(const a of list){
+    revenueBusy.add(a.id);
+    try{
+      if(!(Store.data.transactions||[]).some(t=>t.appointmentId===a.id))
+        await Store.upsert('transactions','appt_'+a.id,{type:'receita',amount:Number(a.price)||0,description:a.clientName+' — '+a.serviceName,category:'Atendimento',date:a.date,method:'—',clientId:a.clientId,clientName:a.clientName,serviceId:a.serviceId,serviceName:a.serviceName,appointmentId:a.id,createdAt:new Date().toISOString()});
+      await Store.update('appointments',a.id,{paymentStatus:'pago',revenuePending:false});
+    }catch(e){ console.warn('receita pendente',e); revenueBusy.delete(a.id); }
+  }
+}
+function applyRoleOnBoot(){
+  document.body.classList.toggle('role-colab',isColab());
+  if(!isColab()){ Store.onChange(reconcileColabRevenue); return; }
+  currentView=COLAB_VIEWS[colabUnit()][0];
+  GCal._ensureToken=function(){}; GCal.syncUpsert=async function(){ return true; };
+}
+
 /* ---------- BOOT ---------- */
 
 })();
 </script>
-<div style="position:fixed;right:8px;bottom:8px;z-index:2147483647;background:rgba(177,75,62,.88);color:#fff;font:700 10px Inter,sans-serif;padding:3px 8px;border-radius:99px;letter-spacing:.06em;pointer-events:none">TESTE · DADOS FICTÍCIOS</div><script>
-(function(){
-  function label(){ return document.documentElement.classList.contains('clean')?'Visual: novo · voltar ao clássico':'Visual: clássico · testar o novo'; }
-  function add(){
-    var f=document.querySelector('.sidebar-foot'); if(!f||document.getElementById('visual-toggle')) return;
-    var b=document.createElement('button'); b.id='visual-toggle'; b.type='button'; b.textContent=label();
-    b.addEventListener('click',function(){ var on=document.documentElement.classList.toggle('clean'); try{ localStorage.setItem('elab_visual',on?'novo':'classico'); }catch(e){} b.textContent=label(); });
-    f.insertBefore(b,f.firstChild);
-  }
-  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',add); else add();
-})();
-</script>
-</body>
+<div style="position:fixed;right:8px;bottom:8px;z-index:2147483647;background:rgba(177,75,62,.88);color:#fff;font:700 10px Inter,sans-serif;padding:3px 8px;border-radius:99px;letter-spacing:.06em;pointer-events:none">TESTE · DADOS FICTÍCIOS</div></body>
 </html>
